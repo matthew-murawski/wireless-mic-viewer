@@ -1,0 +1,318 @@
+/**
+ * Opening a session: the WAV folder, its detector labels, and the mic map for its date.
+ * Choices are remembered per WAV folder, so reopening a session restores its labels.
+ */
+import { useCallback, useEffect, useState } from "react";
+
+import { parseMicMapCsv, type MicPlace } from "../domain/micmap";
+import { combinedOrder, dateFromName, findLabelSets, parseAudacityLabels, parseChannels, parsePredictions, rankLabelSets, sessionName, type Channel, type Label, type LabelSet } from "../domain/session";
+import { baseName, createSource, joinPath, type Source, type WavInfo } from "../storage/source";
+
+export interface SessionChannel extends Channel {
+  path: string;
+  info: WavInfo | null;
+  error?: string;
+}
+
+export interface MicMap {
+  folder: string;
+  room: string;
+  date: string;
+  places: Map<string, MicPlace>;
+}
+
+export interface Session {
+  folder: string;
+  name: string;
+  date: string | null;
+  channels: SessionChannel[];
+  duration: number;
+  sampleRate: number;
+  labelFolder: string | null;
+  labelSets: LabelSet[];
+  labelSetKey: string | null;
+  labels: Label[];
+  /** Labels whose channel could not be matched to a mic. */
+  unmatchedLabels: number;
+  /** The combined recording in the folder, if any (all mics in one multi-channel file). */
+  combinedFile: string | null;
+  /** The mic in each channel of the combined recording, in order. */
+  combinedMics: string[];
+}
+
+interface Remembered {
+  folder: string;
+  name: string;
+  labelFolder?: string | null;
+  labelSetKey?: string | null;
+  combinedMics?: string[];
+  opened: string;
+}
+
+const RECENT_KEY = "wmv.recent";
+const MICMAP_KEY = "wmv.micMapFolder";
+
+function loadRecent(): Remembered[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+
+function remember(s: Session) {
+  const list = loadRecent().filter((r) => r.folder !== s.folder);
+  list.unshift({ folder: s.folder, name: s.name, labelFolder: s.labelFolder, labelSetKey: s.labelSetKey, combinedMics: s.combinedMics, opened: new Date().toISOString() });
+  localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 10)));
+}
+
+/** Reads a label set and puts each label on its channel's track. */
+async function readLabels(source: Source, folder: string, set: LabelSet, s: Session): Promise<{ labels: Label[]; unmatched: number }> {
+  let labels: Label[];
+  if (set.kind === "per-channel") {
+    const all = await Promise.all(
+      set.files.map(async (f) => {
+        const text = await source.readText(joinPath(folder, f.file));
+        return text ? parseAudacityLabels(text, f.track, `${set.tag}-${f.track}`) : [];
+      })
+    );
+    labels = all.flat();
+  } else {
+    const text = (await source.readText(joinPath(folder, set.files[0].file))) ?? "";
+    labels = set.kind === "predictions" ? parsePredictions(text) : parseAudacityLabels(text, 0, "c");
+  }
+  // Labels of a combined recording name a channel of that file (ch=N, from 1): find that mic's track.
+  const trackOfMic = new Map(s.channels.map((c) => [c.mic.toUpperCase(), c.track]));
+  let unmatched = 0;
+  const placed = labels.filter((l) => {
+    if (l.combinedChannel === undefined) return set.kind === "per-channel";
+    const mic = s.combinedMics[l.combinedChannel - 1];
+    const track = mic ? trackOfMic.get(mic.toUpperCase()) : undefined;
+    if (track === undefined) {
+      unmatched++;
+      return false;
+    }
+    l.track = track;
+    return true;
+  });
+  return { labels: placed.sort((a, b) => a.onset - b.onset), unmatched };
+}
+
+/** Finds the room whose map for `date` names the most of these mics. */
+export async function findMicMap(source: Source, folder: string, date: string, mics: string[]): Promise<MicMap | null> {
+  const rooms = (await source.listDir(folder)).filter((e) => e.isDir);
+  let best: MicMap | null = null;
+  let bestHits = 0;
+  for (const room of rooms) {
+    const text = await source.readText(joinPath(folder, room.name, date, "mic_map.csv"));
+    if (!text) continue;
+    const places = parseMicMapCsv(text);
+    const hits = mics.filter((m) => places.has(m)).length;
+    if (hits > bestHits) {
+      best = { folder, room: room.name, date, places };
+      bestHits = hits;
+    }
+  }
+  return best;
+}
+
+export function useSession() {
+  const [source, setSource] = useState<Source | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [recent, setRecent] = useState<Remembered[]>(loadRecent);
+  const [micMapFolder, setMicMapFolder] = useState<string | null>(() => localStorage.getItem(MICMAP_KEY));
+  const [micMapDate, setMicMapDate] = useState<string | null>(null);
+  const [micMap, setMicMap] = useState<MicMap | null>(null);
+  const [micMapNote, setMicMapNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    createSource().then(setSource).catch((e) => setError(String(e)));
+  }, []);
+
+  const loadLabelSet = useCallback(
+    async (s: Session, folder: string, key: string | null): Promise<Session> => {
+      if (!source) return s;
+      const names = (await source.listDir(folder)).filter((e) => !e.isDir).map((e) => e.name);
+      const sets = rankLabelSets(findLabelSets(names), s.name);
+      const set = sets.find((x) => x.key === key) ?? sets[0];
+      if (!set) return { ...s, labelFolder: folder, labelSets: [], labelSetKey: null, labels: [], unmatchedLabels: 0 };
+      const { labels, unmatched } = await readLabels(source, folder, set, s);
+      return { ...s, labelFolder: folder, labelSets: sets, labelSetKey: set.key, labels, unmatchedLabels: unmatched };
+    },
+    [source]
+  );
+
+  const openFolder = useCallback(
+    async (folder: string) => {
+      if (!source) return;
+      setError(null);
+      setBusy("Reading the recordings…");
+      try {
+        const entries = await source.listDir(folder);
+        const names = entries.filter((e) => !e.isDir).map((e) => e.name);
+        const found = await Promise.all(
+          parseChannels(names).map(async (c) => {
+            const path = joinPath(folder, c.file);
+            try {
+              return { ...c, path, info: await source.wavInfo(path) } as SessionChannel;
+            } catch (e) {
+              return { ...c, path, info: null, error: String(e) } as SessionChannel;
+            }
+          })
+        );
+        // A multi-channel file holds every mic (a combined recording). Show the one-mic files when the
+        // folder has them, which is much faster; otherwise show each channel of the combined file.
+        const combined = found.find((c) => (c.info?.channels ?? 1) > 1) ?? null;
+        let singles = found.filter((c) => c !== combined && (c.info?.channels ?? 1) === 1);
+        const saved = loadRecent().find((r) => r.folder === folder);
+        let combinedMics: string[] = [];
+        if (combined) {
+          const n = combined.info!.channels;
+          const defaultMics = singles.length === n ? combinedOrder(singles.map((c) => c.mic), "LK-11B") : Array.from({ length: n }, (_, i) => `Ch ${i + 1}`);
+          combinedMics = saved?.combinedMics?.length === n ? saved.combinedMics : defaultMics;
+          if (!singles.length) {
+            singles = combinedMics.map((mic, i) => ({ index: i, track: i + 1, mic, file: combined.file, fileChannel: i, path: combined.path, info: combined.info }));
+          }
+        }
+        const channels = singles.map((c, index) => ({ ...c, index }));
+        if (!channels.length) throw new Error(`No .wav files in ${folder}`);
+        const name = combined ? combined.file.replace(/\.wav$/i, "").replace(/_combined(_audio)?$/i, "") : sessionName(names, folder);
+        let s: Session = {
+          folder,
+          name,
+          date: dateFromName(name) ?? dateFromName(folder),
+          channels,
+          duration: Math.max(0, ...channels.map((c) => c.info?.duration ?? 0)),
+          sampleRate: channels.find((c) => c.info)?.info?.sampleRate ?? 48000,
+          labelFolder: null,
+          labelSets: [],
+          labelSetKey: null,
+          labels: [],
+          unmatchedLabels: 0,
+          combinedFile: combined?.file ?? null,
+          combinedMics
+        };
+        setBusy("Reading labels…");
+        // Labels: the folder used last time, else the recording folder, else a "labels" folder inside it.
+        const tries = [saved?.labelFolder, folder, ...entries.filter((e) => e.isDir && /label/i.test(e.name)).map((e) => joinPath(folder, e.name))].filter(Boolean) as string[];
+        for (const t of tries) {
+          const next = await loadLabelSet(s, t, saved?.labelSetKey ?? null);
+          if (next.labelSets.length) {
+            s = next;
+            break;
+          }
+        }
+        setSession(s);
+        setMicMapDate(s.date);
+        remember(s);
+        setRecent(loadRecent());
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [source, loadLabelSet]
+  );
+
+  const pickAndOpen = useCallback(async () => {
+    if (!source) return;
+    const folder = await source.pickFolder("Choose the folder with the session's .wav files");
+    if (folder) await openFolder(folder);
+  }, [source, openFolder]);
+
+  const chooseLabelFolder = useCallback(async () => {
+    if (!source || !session) return;
+    const folder = await source.pickFolder("Choose the folder with the detector's label .txt files");
+    if (!folder) return;
+    setBusy("Reading labels…");
+    try {
+      const next = await loadLabelSet(session, folder, null);
+      if (!next.labelSets.length) setError(`No label files (…_chNN.txt) in ${folder}`);
+      setSession(next);
+      remember(next);
+    } finally {
+      setBusy(null);
+    }
+  }, [source, session, loadLabelSet]);
+
+  const chooseLabelSet = useCallback(
+    async (key: string) => {
+      if (!session?.labelFolder) return;
+      const next = await loadLabelSet(session, session.labelFolder, key);
+      setSession(next);
+      remember(next);
+    },
+    [session, loadLabelSet]
+  );
+
+  /** Changes which mic is in each channel of the combined recording, and re-places its labels. */
+  const setCombinedMics = useCallback(
+    async (mics: string[]) => {
+      if (!session) return;
+      const fromCombined = !!session.combinedFile && session.channels.every((c) => c.file === session.combinedFile);
+      const channels = fromCombined ? session.channels.map((c) => ({ ...c, mic: mics[c.fileChannel] ?? c.mic })) : session.channels;
+      let next: Session = { ...session, channels, combinedMics: mics };
+      if (session.labelFolder) next = await loadLabelSet(next, session.labelFolder, session.labelSetKey);
+      setSession(next);
+      remember(next);
+    },
+    [session, loadLabelSet]
+  );
+
+  // The mic map for the session's date, whenever the folder, date or session changes.
+  useEffect(() => {
+    let cancelled = false;
+    setMicMap(null);
+    if (!source || !session) return;
+    if (!micMapFolder) {
+      setMicMapNote("Choose the mic map's data folder to sort mics by distance.");
+      return;
+    }
+    if (!micMapDate) {
+      setMicMapNote("No date in the session name; pick the mic map date in Settings.");
+      return;
+    }
+    findMicMap(source, micMapFolder, micMapDate, session.channels.map((c) => c.mic))
+      .then((m) => {
+        if (cancelled) return;
+        setMicMap(m);
+        setMicMapNote(m ? null : `No mic map for ${micMapDate} in ${micMapFolder}.`);
+      })
+      .catch((e) => !cancelled && setMicMapNote(String(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [source, session, micMapFolder, micMapDate]);
+
+  const chooseMicMapFolder = useCallback(async () => {
+    if (!source) return;
+    const folder = await source.pickFolder("Choose the mic map's data folder (the one with master_mic_map.csv)");
+    if (!folder) return;
+    localStorage.setItem(MICMAP_KEY, folder);
+    setMicMapFolder(folder);
+  }, [source]);
+
+  return {
+    source,
+    session,
+    busy,
+    error,
+    setError,
+    recent,
+    openFolder,
+    pickAndOpen,
+    closeSession: () => setSession(null),
+    chooseLabelFolder,
+    chooseLabelSet,
+    setCombinedMics,
+    micMap,
+    micMapNote,
+    micMapFolder,
+    micMapDate,
+    setMicMapDate,
+    chooseMicMapFolder
+  };
+}

@@ -1,0 +1,35 @@
+/** Stroke icons, drawn inline so they take the text colour. */
+const PATHS: Record<string, string> = {
+  chevronDown: "M6 9l6 6 6-6",
+  chevronUp: "M18 15l-6-6-6 6",
+  chevronLeft: "M15 6l-6 6 6 6",
+  chevronRight: "M9 6l6 6-6 6",
+  minus: "M5 12h14",
+  plus: "M12 5v14M5 12h14",
+  rows: "M4 6h16M4 12h16M4 18h16",
+  map: "M3 5h18v14H3zM3 10h18M3 15h18",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  tag: "M3 12V4h8l9 9-8 8zM7.5 7.5h.01",
+  settings: "M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4",
+  close: "M6 6l12 12M18 6L6 18",
+  expand: "M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5",
+  play: "M7 5l12 7-12 7z",
+  stop: "M7 7h10v10H7z"
+};
+
+export function Icon({ name, size = 16 }: { name: keyof typeof PATHS | "target"; size?: number }) {
+  if (name === "target") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3" />
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 1v3M12 20v3M1 12h3M20 12h3" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}

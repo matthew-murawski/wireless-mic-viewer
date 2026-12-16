@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useState } from "react";
+
+import { useSession } from "../app/useSession";
+import { formatTime } from "../domain/view";
+import { baseName } from "../storage/source";
+import { Icon } from "./Icon";
+import { UpdatePill } from "./Updater";
+import { Viewer, type ViewerSettings } from "./Viewer";
+
+const SETTINGS_KEY = "wmv.settings";
+const DEFAULTS: ViewerSettings = { gainDb: 40, rangeDb: 55, fmax: 20000, rowH: 34, showMap: false };
+
+function loadSettings(): ViewerSettings {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+export function App() {
+  const s = useSession();
+  const [settings, setSettings] = useState<ViewerSettings>(loadSettings);
+  const [menu, setMenu] = useState<"session" | "settings" | null>(null);
+  const onSettings = useCallback((patch: Partial<ViewerSettings>) => setSettings((v) => ({ ...v, ...patch })), []);
+  useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)), [settings]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => !(e.target as HTMLElement).closest(".popover-anchor") && setMenu(null);
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [menu]);
+
+  if (!s.source) return <div className="shell center muted">{s.error ?? "Starting…"}</div>;
+
+  const session = s.session;
+  if (!session) {
+    return (
+      <div className="shell center">
+        <div className="setup">
+          <h1>Wireless Mic Viewer</h1>
+          <p className="muted">Open a folder of wireless mic recordings, one .wav per mic. Detector labels in the same folder load with it.</p>
+          <button type="button" className="primary big" onClick={s.pickAndOpen} disabled={!!s.busy}>
+            <Icon name="folder" /> Open recording folder
+          </button>
+          {s.busy && <p className="muted">{s.busy}</p>}
+          {s.error && <p className="error-text">{s.error}</p>}
+          {s.recent.length > 0 && (
+            <div className="recent">
+              <div className="popover-title">Recent sessions</div>
+              {s.recent.map((r) => (
+                <button key={r.folder} type="button" className="menu-item" onClick={() => s.openFolder(r.folder)}>
+                  <span>{r.name}</span>
+                  <span className="muted small mono">{baseName(r.folder)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {s.source.kind === "demo" && <p className="muted small">Running in a browser: this opens a made-up demo session.</p>}
+        </div>
+      </div>
+    );
+  }
+
+  const set = session.labelSets.find((x) => x.key === session.labelSetKey);
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <div className="topbar-side">
+          <div className="popover-anchor">
+            <button type="button" className="room-btn" onClick={() => setMenu(menu === "session" ? null : "session")}>
+              {session.name}
+              <Icon name="chevronDown" size={14} />
+            </button>
+            {menu === "session" && (
+              <div className="popover left">
+                <button type="button" className="menu-item" onClick={() => (setMenu(null), s.pickAndOpen())}>
+                  Open another session…
+                </button>
+                <button type="button" className="menu-item" onClick={() => (setMenu(null), s.chooseLabelFolder())}>
+                  Choose labels folder…
+                </button>
+                {s.recent.filter((r) => r.folder !== session.folder).length > 0 && <div className="sep" />}
+                {s.recent
+                  .filter((r) => r.folder !== session.folder)
+                  .slice(0, 6)
+                  .map((r) => (
+                    <button key={r.folder} type="button" className="menu-item" onClick={() => (setMenu(null), s.openFolder(r.folder))}>
+                      {r.name}
+                    </button>
+                  ))}
+                <div className="sep" />
+                <div className="popover-title mono">{session.folder}</div>
+              </div>
+            )}
+          </div>
+          <span className="muted small nowrap">
+            {session.channels.length} mics · {formatTime(session.duration, 0)} · {(session.sampleRate / 1000).toFixed(0)} kHz
+          </span>
+        </div>
+
+        <div className="topbar-mid">
+          {session.labelSets.length > 1 ? (
+            <label className="select-pill">
+              <Icon name="tag" size={14} />
+              <select value={session.labelSetKey ?? ""} onChange={(e) => s.chooseLabelSet(e.target.value)} aria-label="Label set">
+                {session.labelSets.map((x) => (
+                  <option key={x.key} value={x.key}>
+                    {x.tag} ({x.files.length} files)
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <button type="button" className="ghost-btn" onClick={s.chooseLabelFolder} title={session.labelFolder ?? "No labels loaded"}>
+              <Icon name="tag" size={14} />
+              {set ? `${set.tag} · ${session.labels.length} labels` : "Add labels…"}
+            </button>
+          )}
+          <label className="slider-pill">
+            <Icon name="rows" size={15} />
+            Row height
+            <input type="range" min={18} max={120} step={2} value={settings.rowH} onChange={(e) => onSettings({ rowH: Number(e.target.value) })} aria-label="Row height" />
+            <span className="mono muted">{settings.rowH}px</span>
+          </label>
+        </div>
+
+        <div className="topbar-side right">
+          <UpdatePill beforeInstall={async () => undefined} />
+          <button type="button" className={`toggle-btn${settings.showMap ? " on" : ""}`} aria-pressed={settings.showMap} onClick={() => onSettings({ showMap: !settings.showMap })}>
+            <Icon name="map" size={15} /> Session map
+          </button>
+          <div className="popover-anchor">
+            <button type="button" className="icon-btn" aria-label="Display settings" onClick={() => setMenu(menu === "settings" ? null : "settings")}>
+              <Icon name="settings" />
+            </button>
+            {menu === "settings" && (
+              <div className="popover settings">
+                <div className="popover-title">Spectrogram</div>
+                <label className="field">
+                  <span>Gain</span>
+                  <input type="range" min={0} max={80} value={settings.gainDb} onChange={(e) => onSettings({ gainDb: Number(e.target.value) })} />
+                  <span className="mono">{settings.gainDb} dB</span>
+                </label>
+                <label className="field">
+                  <span>Range</span>
+                  <input type="range" min={20} max={120} value={settings.rangeDb} onChange={(e) => onSettings({ rangeDb: Number(e.target.value) })} />
+                  <span className="mono">{settings.rangeDb} dB</span>
+                </label>
+                <label className="field">
+                  <span>Top</span>
+                  <select value={settings.fmax} onChange={(e) => onSettings({ fmax: Number(e.target.value) })}>
+                    {[12000, 16000, 20000, 24000, 32000, 48000].filter((f) => f <= session.sampleRate / 2).map((f) => (
+                      <option key={f} value={f}>
+                        {f / 1000} kHz
+                      </option>
+                    ))}
+                  </select>
+                  <span />
+                </label>
+                <div className="sep" />
+                <div className="popover-title">Mic map</div>
+                <div className="small mono wrap muted">{s.micMapFolder ?? "No folder chosen"}</div>
+                <button type="button" className="ghost-btn bordered" onClick={s.chooseMicMapFolder}>
+                  {s.micMapFolder ? "Change folder…" : "Choose mic map folder…"}
+                </button>
+                <label className="field">
+                  <span>Date</span>
+                  <input type="date" value={s.micMapDate ?? ""} onChange={(e) => s.setMicMapDate(e.target.value || null)} />
+                  <span />
+                </label>
+                <div className="small muted">{s.micMap ? `Room ${s.micMap.room}, ${s.micMap.places.size} mics placed` : s.micMapNote}</div>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {s.error && (
+        <div className="toast" onClick={() => s.setError(null)}>
+          {s.error}
+        </div>
+      )}
+      <Viewer
+        key={session.folder}
+        source={s.source}
+        session={session}
+        micMap={s.micMap}
+        micMapNote={s.micMapNote}
+        settings={settings}
+        onSettings={onSettings}
+        onChooseMicMapFolder={s.chooseMicMapFolder}
+      />
+    </div>
+  );
+}

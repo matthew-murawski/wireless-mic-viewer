@@ -1,0 +1,8 @@
+[package]
+name = "micdsp"
+version = "0.1.0"
+edition = "2021"
+description = "WAV reading and spectrogram columns for the wireless mic viewer. Kept apart from the Tauri shell so it builds and tests anywhere."
+
+[dependencies]
+rustfft = "6"

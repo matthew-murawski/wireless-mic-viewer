@@ -1,0 +1,156 @@
+/**
+ * A made-up session for working on the interface in a browser: 20 mics, ten minutes, synthetic
+ * marmoset-like calls heard loudest on the nearest mic, detector labels and a mic map.
+ */
+import { DEMO_MICS } from "./demoMics";
+import type { Source, TileRequest } from "./source";
+
+const ROOT = "demo";
+const LABELS = "demo/labels";
+const MICMAP = "demo-micmap";
+const DATE = "2026-06-17";
+const PREFIX = "Demo_2026.06.17_S1";
+const SR = 96000;
+const DURATION = 600;
+
+type Kind = "phee" | "trill" | "twitter" | "tsik" | "sd" | "noise" | "trillphee";
+interface Ev { k: Kind; t: number; d: number; src: number; f: number }
+
+function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
+
+function amp(ch: number, src: number) {
+  const a = DEMO_MICS[ch], b = DEMO_MICS[src];
+  const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / 42;
+  return Math.exp(-d * d);
+}
+
+const EVENTS: Ev[] = (() => {
+  const r = rng(11), out: Ev[] = [];
+  const kinds: Kind[] = ["phee", "phee", "trill", "trill", "twitter", "tsik", "sd", "noise", "noise", "trillphee", "phee", "trill"];
+  let t = 0.5;
+  while (t < DURATION - 2) {
+    const k = kinds[Math.floor(r() * kinds.length)], src = Math.floor(r() * DEMO_MICS.length);
+    const d = k === "phee" ? 0.9 + r() * 0.8 : k === "trillphee" ? 0.8 + r() * 0.5 : k === "trill" ? 0.3 + r() * 0.3 : k === "twitter" ? 0.6 + r() * 0.4 : k === "tsik" ? 0.08 : k === "sd" ? 0.12 : 0.05 + r() * 0.12;
+    out.push({ k, t, d, src, f: 6200 + r() * 1800 });
+    t += d + 0.25 + r() * 1.6;
+  }
+  return out;
+})();
+
+function wavName(i: number) {
+  return `${PREFIX}_${String(i + 1).padStart(2, "0")}-${DEMO_MICS[i].name}.wav`;
+}
+
+function labelText(track: number): string {
+  const ch = track - 1, r = rng(track * 7);
+  const rows: string[] = [];
+  for (const e of EVENTS) {
+    const heard = e.k !== "noise" && (e.src === ch || (amp(ch, e.src) > 0.55 && r() < 0.3));
+    const falsePositive = e.k === "noise" && e.src === ch && r() < 0.2;
+    if (heard || falsePositive) rows.push(`${e.t.toFixed(6)}\t${(e.t + e.d).toFixed(6)}\t${falsePositive ? "unknown" : e.k}`);
+  }
+  return rows.join("\n") + "\n";
+}
+
+function micMapCsv(): string {
+  const head = "date,room,mic,mic_type,target_type,cage_id,level,cube,door_id,door_side,x_in,y_in,z_in,group_type,monkeys";
+  return [head, ...DEMO_MICS.map((m) => `${DATE},4055,${m.name},wireless,cube,${m.cage.replace("Cage ", "cage_")},${m.level},,,,${m.x},${m.y},${m.z},,"${m.monkeys.replace(/, /g, "; ")}"`)].join("\n");
+}
+
+function trackOf(path: string) {
+  const m = /_(\d+)-LK/.exec(path);
+  return m ? Number(m[1]) - 1 : 0;
+}
+
+/** Synthetic spectrogram in tile bytes (0 = -160 dB, 255 = 0 dB). */
+function tile(ch: number, req: TileRequest): Uint8Array {
+  const { width: W, height: H } = req;
+  const fmax = Math.min(req.fmax, SR / 2);
+  const out = new Uint8Array(W * H);
+  const r = rng(ch * 977 + Math.round(req.t0 * 10));
+  const col = new Float32Array(H);
+  const minBw = (1.2 * fmax) / H;
+  const span = req.t1 - req.t0;
+  const lo = EVENTS.findIndex((e) => e.t + e.d >= req.t0);
+  for (let x = 0; x < W; x++) {
+    const t = req.t0 + (span * (x + 0.5)) / W;
+    const rumble = 0.1 + 0.05 * Math.sin(t * 0.9 + ch * 1.7);
+    for (let y = 0; y < H; y++) {
+      const f = fmax * (1 - (y + 0.5) / H), n = r();
+      col[y] = rumble * n * n * n * n * n * 2.4 + 0.3 * Math.exp(-f / 700) * (0.4 + n);
+    }
+    for (let i = Math.max(0, lo); i < EVENTS.length && EVENTS[i].t <= t; i++) {
+      const e = EVENTS[i];
+      if (t > e.t + e.d) continue;
+      const u = (t - e.t) / e.d, lt = t - e.t;
+      let a = e.k === "noise" ? 0.5 : amp(ch, e.src) * 0.95;
+      if (a < 0.04) continue;
+      a *= Math.min(1, u * 10, (1 - u) * 10);
+      if (e.k === "noise") {
+        for (let y = 0; y < H; y++) col[y] += a * (0.25 + 0.6 * r()) * (0.35 + 0.65 * Math.exp(-(fmax * (1 - (y + 0.5) / H)) / 7000));
+        continue;
+      }
+      let fc: number, bw = 160;
+      if (e.k === "phee") fc = e.f + 700 * u;
+      else if (e.k === "trillphee") fc = e.f + 500 * u + (u < 0.55 ? 380 : 90) * Math.sin(6.283 * 26 * lt);
+      else if (e.k === "trill") fc = e.f + 450 * Math.sin(6.283 * 28 * lt);
+      else if (e.k === "twitter") {
+        const s = (lt % 0.11) / 0.11;
+        if (s > 0.45) continue;
+        fc = 5200 + (6500 * s) / 0.45;
+        bw = 320;
+      } else if (e.k === "tsik") { fc = 16000 - 9000 * u; bw = 900; }
+      else { fc = e.f + 2600 - 900 * u; bw = 220; }
+      const b = Math.max(bw, minBw);
+      for (let y = 0; y < H; y++) {
+        const f = fmax * (1 - (y + 0.5) / H), d1 = (f - fc) / b, d2 = (f - 2 * fc) / (b * 1.5);
+        col[y] += a * (Math.exp(-d1 * d1) + 0.4 * Math.exp(-d2 * d2) + 0.07 * Math.exp(-f / 5000) * r());
+      }
+    }
+    for (let y = 0; y < H; y++) {
+      const v = Math.min(1, col[y] * 1.35);
+      const db = -98 + 60 * Math.pow(v, 0.9);
+      out[y * W + x] = Math.round(((db + 160) / 160) * 255);
+    }
+  }
+  return out;
+}
+
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export const demoSource: Source = {
+  kind: "demo",
+  async listDir(path) {
+    if (path === ROOT) return [...DEMO_MICS.map((_, i) => ({ name: wavName(i), isDir: false })), { name: "labels", isDir: true }];
+    if (path === LABELS) return DEMO_MICS.map((_, i) => ({ name: `${PREFIX}_wireless_labels_demo_ch${String(i + 1).padStart(2, "0")}.txt`, isDir: false }));
+    if (path === MICMAP) return [{ name: "4055", isDir: true }];
+    if (path === `${MICMAP}/4055`) return [{ name: DATE, isDir: true }];
+    if (path === `${MICMAP}/4055/${DATE}`) return [{ name: "mic_map.csv", isDir: false }];
+    return [];
+  },
+  async readText(path) {
+    const m = /_ch(\d+)\.txt$/.exec(path);
+    if (m) return labelText(Number(m[1]));
+    if (path.endsWith("mic_map.csv")) return micMapCsv();
+    return null;
+  },
+  async pickFolder(title) {
+    return /mic map/i.test(title) ? MICMAP : ROOT;
+  },
+  async wavInfo() {
+    return { sampleRate: SR, channels: 1, bitsPerSample: 16, frames: SR * DURATION, duration: DURATION };
+  },
+  async spectrogram(path, req) {
+    await delay(5);
+    return tile(trackOf(path), req);
+  },
+  async audio(_path, t0, t1) {
+    const n = Math.max(0, Math.round((t1 - t0) * SR));
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = 0.1 * Math.sin((2 * Math.PI * 7000 * i) / SR) * Math.min(1, i / 2000, (n - i) / 2000);
+    return out;
+  }
+};

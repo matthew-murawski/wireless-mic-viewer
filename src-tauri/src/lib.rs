@@ -101,22 +101,23 @@ fn spectrogram(
     fmax: f64,
     window: usize,
     zero_pad: usize,
+    channel: u16,
     headers: State<'_, Headers>,
 ) -> Result<Response, String> {
     let w = headers.get(&path)?;
-    let tile = spectrogram_tile(&w, &TileRequest { t0, t1, width, height, fmax, window, zero_pad })?;
+    let tile = spectrogram_tile(&w, &TileRequest { t0, t1, width, height, fmax, window, zero_pad, channel })?;
     Ok(Response::new(tile))
 }
 
-/// Samples from `t0` to `t1` seconds as little-endian f32, for playback.
+/// One channel's samples from `t0` to `t1` seconds as little-endian f32, for playback.
 #[tauri::command(async)]
-fn read_audio(path: String, t0: f64, t1: f64, headers: State<'_, Headers>) -> Result<Response, String> {
+fn read_audio(path: String, channel: u16, t0: f64, t1: f64, headers: State<'_, Headers>) -> Result<Response, String> {
     let w = headers.get(&path)?;
     let sr = w.info.sample_rate as f64;
     let start = (t0 * sr).floor() as i64;
     let len = (((t1 - t0).clamp(0.0, 600.0)) * sr).ceil() as usize;
     let mut file = w.open_data()?;
-    let samples = w.read(&mut file, start, len)?;
+    let samples = w.read(&mut file, start, len, channel)?;
     let mut bytes = Vec::with_capacity(samples.len() * 4);
     for s in samples {
         bytes.extend_from_slice(&s.to_le_bytes());

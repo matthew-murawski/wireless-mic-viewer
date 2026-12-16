@@ -11,6 +11,8 @@ export interface SpecSettings {
 interface Props {
   cache: TileCache;
   path: string;
+  /** Channel within the file, from 0. */
+  fileChannel: number;
   width: number;
   height: number;
   t0: number;
@@ -23,7 +25,7 @@ interface Props {
 }
 
 /** One channel's spectrogram for the current view, drawn from cached tiles. */
-export function ChannelCanvas({ cache, path, width, height, t0, zoom, duration, spec, version, visible }: Props) {
+export function ChannelCanvas({ cache, path, fileChannel, width, height, t0, zoom, duration, spec, version, visible }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -48,8 +50,8 @@ export function ChannelCanvas({ cache, path, width, height, t0, zoom, duration, 
     ctx.imageSmoothingEnabled = true;
     const request = (index: number) => {
       const tt0 = index * TILE_PX * spp;
-      const key = `${path}|${zoom}|${index}|${hb}|${spec.fmax}|${spec.window}`;
-      return { tt0, tile: cache.get(key, path, { t0: tt0, t1: tt0 + TILE_PX * spp, width: TILE_PX, height: hb, fmax: spec.fmax, window: spec.window, zeroPad: 4 }) };
+      const key = `${path}|${fileChannel}|${zoom}|${index}|${hb}|${spec.fmax}|${spec.window}`;
+      return { tt0, tile: cache.get(key, path, { t0: tt0, t1: tt0 + TILE_PX * spp, width: TILE_PX, height: hb, fmax: spec.fmax, window: spec.window, zeroPad: 4, channel: fileChannel }) };
     };
     for (const t of tiles) {
       const { tt0, tile } = request(t.index);
@@ -64,7 +66,7 @@ export function ChannelCanvas({ cache, path, width, height, t0, zoom, duration, 
       ctx.fillStyle = "#1b1d22";
       ctx.fillRect(Math.max(0, endX), 0, W, H);
     }
-  }, [cache, path, width, height, t0, zoom, duration, spec.fmax, spec.window, version, visible]);
+  }, [cache, path, fileChannel, width, height, t0, zoom, duration, spec.fmax, spec.window, version, visible]);
 
   return <canvas ref={ref} className="spec-canvas" style={{ width, height }} />;
 }

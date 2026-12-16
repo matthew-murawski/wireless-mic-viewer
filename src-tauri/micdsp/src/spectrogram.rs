@@ -22,6 +22,8 @@ pub struct TileRequest {
     pub window: usize,
     /// Zero padding factor (power of two): FFT length = window × zero_pad.
     pub zero_pad: usize,
+    /// Which channel of the file, from 0 (a combined recording holds every mic in one file).
+    pub channel: u16,
 }
 
 /// Most FFT frames averaged into one column when zoomed out, so wide views still show short calls.
@@ -71,7 +73,7 @@ pub fn spectrogram_tile(wav: &WavFile, req: &TileRequest) -> Result<Vec<u8>, Str
     let end_sample = (req.t1 * sr).ceil() as i64 + window as i64 / 2;
     let total = (end_sample - start_sample).max(0) as usize;
     let mut file = wav.open_data()?;
-    let contiguous = if total <= MAX_CONTIGUOUS_READ { Some(wav.read(&mut file, start_sample, total)?) } else { None };
+    let contiguous = if total <= MAX_CONTIGUOUS_READ { Some(wav.read(&mut file, start_sample, total, req.channel)?) } else { None };
 
     let mut out = vec![0u8; w * h];
     let mut col_db = vec![0f32; h];
@@ -90,7 +92,7 @@ pub fn spectrogram_tile(wav: &WavFile, req: &TileRequest) -> Result<Vec<u8>, Str
                         })
                         .collect()
                 }
-                None => wav.read(&mut file, first, window)?,
+                None => wav.read(&mut file, first, window, req.channel)?,
             };
             for i in 0..nfft {
                 buf[i] = if i < window { Complex::new(frame[i] * hann[i], 0.0) } else { Complex::new(0.0, 0.0) };
@@ -139,7 +141,7 @@ mod tests {
             .collect();
         write_wav16(&p, rate as u32, &samples);
         let wav = WavFile::open(&p).unwrap();
-        let req = TileRequest { t0: 0.0, t1: 2.0, width: 100, height: 80, fmax: 24000.0, window: 512, zero_pad: 4 };
+        let req = TileRequest { t0: 0.0, t1: 2.0, width: 100, height: 80, fmax: 24000.0, window: 512, zero_pad: 4, channel: 0 };
         let tile = spectrogram_tile(&wav, &req).unwrap();
         assert_eq!(tile.len(), 100 * 80);
         // 6 kHz of 24 kHz from the bottom: row 60 of 80 from the top.
@@ -160,8 +162,43 @@ mod tests {
         write_wav16(&p, 8000, &vec![0.1; 8000]);
         let wav = WavFile::open(&p).unwrap();
         // Asking for far past the end must still work and give silence there.
-        let req = TileRequest { t0: 0.0, t1: 1000.0, width: 50, height: 10, fmax: 4000.0, window: 256, zero_pad: 1 };
+        let req = TileRequest { t0: 0.0, t1: 1000.0, width: 50, height: 10, fmax: 4000.0, window: 256, zero_pad: 1, channel: 0 };
         let tile = spectrogram_tile(&wav, &req).unwrap();
         assert_eq!(tile[9 * 50 + 49], 0);
+    }
+
+    #[test]
+    fn picks_the_requested_channel_of_a_multichannel_file() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join("micdsp_spec_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("stereo.wav");
+        let rate = 16000u32;
+        let n = rate as usize;
+        let mut f = std::fs::File::create(&p).unwrap();
+        let data_len = (n * 4) as u32;
+        f.write_all(b"RIFF").unwrap();
+        f.write_all(&(36 + data_len).to_le_bytes()).unwrap();
+        f.write_all(b"WAVEfmt ").unwrap();
+        for v in [16u32.to_le_bytes().to_vec(), 1u16.to_le_bytes().to_vec(), 2u16.to_le_bytes().to_vec(), rate.to_le_bytes().to_vec(), (rate * 4).to_le_bytes().to_vec(), 4u16.to_le_bytes().to_vec(), 16u16.to_le_bytes().to_vec()] {
+            f.write_all(&v).unwrap();
+        }
+        f.write_all(b"data").unwrap();
+        f.write_all(&data_len.to_le_bytes()).unwrap();
+        for i in 0..n {
+            let s = (0.5 * (2.0 * std::f32::consts::PI * 4000.0 * i as f32 / rate as f32).sin() * 32767.0) as i16;
+            f.write_all(&0i16.to_le_bytes()).unwrap(); // channel 0 silent
+            f.write_all(&s.to_le_bytes()).unwrap(); // channel 1 a 4 kHz tone
+        }
+        drop(f);
+        let wav = WavFile::open(&p).unwrap();
+        assert_eq!(wav.info.channels, 2);
+        let mut req = TileRequest { t0: 0.0, t1: 1.0, width: 10, height: 8, fmax: 8000.0, window: 256, zero_pad: 2, channel: 0 };
+        let row = 8 - 1 - 4; // 4 kHz of 8 kHz
+        let silent = spectrogram_tile(&wav, &req).unwrap();
+        req.channel = 1;
+        let tone = spectrogram_tile(&wav, &req).unwrap();
+        assert!(db_of(silent[row * 10 + 5]) < -80.0);
+        assert!(db_of(tone[row * 10 + 5]) > -12.0);
     }
 }

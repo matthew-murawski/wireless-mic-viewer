@@ -19,6 +19,8 @@ export interface TileRequest {
   fmax: number;
   window: number;
   zeroPad: number;
+  /** Channel within the file, from 0. */
+  channel: number;
 }
 
 export interface Source {
@@ -29,8 +31,8 @@ export interface Source {
   wavInfo(path: string): Promise<WavInfo>;
   /** Tile bytes, height × width, top row first. 0 = DB_FLOOR, 255 = 0 dB. */
   spectrogram(path: string, req: TileRequest): Promise<Uint8Array>;
-  /** Mono samples from t0 to t1 seconds. */
-  audio(path: string, t0: number, t1: number): Promise<Float32Array<ArrayBuffer>>;
+  /** One channel's samples from t0 to t1 seconds. */
+  audio(path: string, channel: number, t0: number, t1: number): Promise<Float32Array<ArrayBuffer>>;
 }
 
 export function joinPath(...parts: string[]): string {

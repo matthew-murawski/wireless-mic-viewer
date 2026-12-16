@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useSession } from "../app/useSession";
+import { combinedOrder } from "../domain/session";
 import { formatTime } from "../domain/view";
 import { baseName } from "../storage/source";
 import { Icon } from "./Icon";
@@ -106,7 +107,7 @@ export function App() {
               <select value={session.labelSetKey ?? ""} onChange={(e) => s.chooseLabelSet(e.target.value)} aria-label="Label set">
                 {session.labelSets.map((x) => (
                   <option key={x.key} value={x.key}>
-                    {x.tag} ({x.files.length} files)
+                    {x.kind === "per-channel" ? `${x.tag} (${x.files.length} files)` : x.files[0].file}
                   </option>
                 ))}
               </select>
@@ -114,7 +115,7 @@ export function App() {
           ) : (
             <button type="button" className="ghost-btn" onClick={s.chooseLabelFolder} title={session.labelFolder ?? "No labels loaded"}>
               <Icon name="tag" size={14} />
-              {set ? `${set.tag} · ${session.labels.length} labels` : "Add labels…"}
+              {set ? `${set.kind === "per-channel" ? set.tag : "Labels"} · ${session.labels.length}` : "Add labels…"}
             </button>
           )}
           <label className="slider-pill">
@@ -170,12 +171,18 @@ export function App() {
                   <span />
                 </label>
                 <div className="small muted">{s.micMap ? `Room ${s.micMap.room}, ${s.micMap.places.size} mics placed` : s.micMapNote}</div>
+                {session.combinedFile && <CombinedOrder mics={session.combinedMics} defaults={session.channels.map((c) => c.mic)} onApply={s.setCombinedMics} />}
               </div>
             )}
           </div>
         </div>
       </header>
 
+      {session.unmatchedLabels > 0 && (
+        <div className="notice">
+          {session.unmatchedLabels} labels name a channel with no mic. Check the combined file's channel order in Settings.
+        </div>
+      )}
       {s.error && (
         <div className="toast" onClick={() => s.setError(null)}>
           {s.error}
@@ -192,5 +199,33 @@ export function App() {
         onChooseMicMapFolder={s.chooseMicMapFolder}
       />
     </div>
+  );
+}
+
+/**
+ * Which mic is in each channel of the combined recording. A combined file doesn't name its channels,
+ * so the order is the mic names sorted as text with the reference mic (LK-11B) last, and editable here.
+ */
+function CombinedOrder({ mics, defaults, onApply }: { mics: string[]; defaults: string[]; onApply: (mics: string[]) => void }) {
+  const [text, setText] = useState(mics.join("\n"));
+  useEffect(() => setText(mics.join("\n")), [mics]);
+  const parsed = text.split(/[\n,]+/).map((m) => m.trim().toUpperCase()).filter(Boolean);
+  const changed = parsed.join() !== mics.join();
+  const fallback = defaults.length === mics.length && !defaults.every((d) => /^Ch \d+$/.test(d)) ? combinedOrder(defaults, "LK-11B") : mics;
+  return (
+    <>
+      <div className="sep" />
+      <div className="popover-title">Combined file channels, in order (ch 1 first)</div>
+      <textarea className="order-box mono" rows={6} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} aria-label="Combined file channel order" />
+      <div className="row-gap" style={{ padding: "0 8px" }}>
+        <button type="button" className="ghost-btn bordered" disabled={!changed || parsed.length !== mics.length} onClick={() => onApply(parsed)}>
+          Apply
+        </button>
+        <button type="button" className="ghost-btn bordered" onClick={() => setText(fallback.join("\n"))}>
+          Default order
+        </button>
+        <span className="small muted push">{parsed.length}/{mics.length}</span>
+      </div>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dateFromName, findLabelSets, parseAudacityLabels, parseChannels, rankLabelSets, sessionName } from "./session";
+import { combinedOrder, dateFromName, findLabelSets, parseAudacityLabels, parseChannels, parsePredictions, rankLabelSets, sessionName } from "./session";
 import { parseMicMapCsv, proximityOrder } from "./micmap";
 
 test("channels come from wav names, ordered by track number", () => {
@@ -31,6 +31,7 @@ test("label files are grouped into sets by tag and matched by track", () => {
   ]);
   assert.equal(sets.length, 3);
   assert.equal(sets[0].tag, "eisafpot");
+  assert.equal(sets[0].kind, "per-channel");
   assert.deepEqual(sets[0].files.map((f) => f.track).sort((a, b) => a - b), [1, 18]);
   assert.equal(rankLabelSets(sets, "HomeCage_2026.07.13_S6").length, 2);
 });
@@ -64,4 +65,26 @@ test("proximity order puts the nearest mics directly around the focal one", () =
   // From LK-2A: 1B 30 in, 1A 42 in, 2B 42 in (tie keeps input order), 9A 98 in. Nearest goes above,
   // next below, alternating outward; the mic with no position goes last.
   assert.deepEqual(order, ["LK-2B", "LK-1B", "LK-2A", "LK-1A", "LK-9A", "LK-99Z"]);
+});
+
+test("combined recordings: one label file with ch=N, and predictions.json", () => {
+  const sets = findLabelSets(["001_WirelessTest_2026.12.16_S1_combined_audio_labels.txt", "predictions.json", "notes.txt"]);
+  assert.deepEqual(sets.map((s) => s.kind), ["combined", "predictions"]);
+  assert.equal(sets[0].tag, "WirelessTest_2026.12.16_S1_combined_audio");
+  const l = parseAudacityLabels("2.933760\t3.230720\ttrill call=0.934 conf=0.975 ch=7 target_ref_db=+21.2dB dish_margin_db=+11.0dB\n", 0)[0];
+  assert.equal(l.text, "trill");
+  assert.equal(l.combinedChannel, 7);
+  assert.equal(l.fields.dish_margin_db, "+11.0dB");
+  const p = parsePredictions(JSON.stringify({ files: [{ detections: [{ call_type: "phee", channel: 13, start_time_s: 11.6, end_time_s: 11.7, call_type_score: 0.9031, dish_margin_db: 6.93 }] }] }));
+  assert.deepEqual([p[0].text, p[0].combinedChannel, p[0].fields.call_type_score, p[0].fields.dish_margin_db], ["phee", 13, "0.903", "6.930"]);
+});
+
+test("combined channel order: plain text sort, reference mic last", () => {
+  const mics = ["LK-1A", "LK-1B", "LK-2A", "LK-9B", "LK-10A", "LK-10B", "LK-11A", "LK-11B"];
+  assert.deepEqual(combinedOrder(mics, "LK-11B"), ["LK-10A", "LK-10B", "LK-11A", "LK-1A", "LK-1B", "LK-2A", "LK-9B", "LK-11B"]);
+});
+
+test("plain LK-xx.wav names work too", () => {
+  const ch = parseChannels(["LK-10A.wav", "LK-1A.wav", "LK-2B.wav"]);
+  assert.deepEqual(ch.map((c) => c.mic), ["LK-1A", "LK-2B", "LK-10A"]);
 });

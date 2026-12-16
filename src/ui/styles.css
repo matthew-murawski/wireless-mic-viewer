@@ -158,3 +158,7 @@ input:focus-visible, button:focus-visible, select:focus-visible { outline: 2px s
 .update-pill:hover { background: var(--accent); color: #fff; }
 .update-pill.busy { cursor: default; background: transparent; color: var(--accent); }
 .update-pill.failed { border-color: #d97706; color: #d97706; }
+
+.order-box { margin: 0 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fafaf9; font-size: 12px; line-height: 1.5; resize: vertical; user-select: text; }
+.popover.settings { max-height: calc(100vh - 80px); overflow-y: auto; }
+.notice { margin: 0 20px 8px; padding: 6px 12px; border: 1px solid #f9dbaf; background: var(--focal-soft); color: #7a2e0e; border-radius: 8px; font-size: 12px; }

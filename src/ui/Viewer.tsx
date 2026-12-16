@@ -38,6 +38,27 @@ function windowFor(sampleRate: number): number {
   return w;
 }
 
+const FIELD_NAMES: Record<string, string> = {
+  call: "Type score",
+  call_type_score: "Type score",
+  conf: "Detection",
+  segment_score: "Detection",
+  target_ref_db: "Over ref.",
+  target_reference_db: "Over ref.",
+  dish_margin_db: "Dish margin",
+  trill_contour_db: "Trill contour"
+};
+
+/** One of the detector's details on the label card, with a friendlier name where we know it. */
+function FieldRow({ name, value }: { name: string; value: string }) {
+  return (
+    <>
+      <dt title={name}>{FIELD_NAMES[name] ?? name.replace(/_/g, " ")}</dt>
+      <dd className="mono">{value}</dd>
+    </>
+  );
+}
+
 export function Viewer({ source, session, micMap, micMapNote, settings, onSettings, onChooseMicMapFolder }: Props) {
   const { duration } = session;
   const cache = useMemo(() => new TileCache(source, settings), [source, session.folder]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -192,7 +213,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
       const a = audio.current;
       a.ctx ??= new AudioContext();
       const from = Math.max(0, t0);
-      const samples = await source.audio(ch.path, from, t1);
+      const samples = await source.audio(ch.path, ch.fileChannel, from, t1);
       if (!samples.length) return;
       const buf = a.ctx.createBuffer(1, samples.length, ch.info.sampleRate);
       buf.copyToChannel(samples, 0);
@@ -407,7 +428,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
                     </span>
                   </div>
                   <div className="track" onPointerDown={onPanStart} onPointerMove={onPanMove} onPointerUp={() => onPanEnd(null)}>
-                    <ChannelCanvas cache={cache} path={ch.path} width={width} height={focusH} t0={view.t0} zoom={view.zoom} duration={ch.info?.duration ?? duration} spec={spec} version={version} visible />
+                    <ChannelCanvas cache={cache} path={ch.path} fileChannel={ch.fileChannel} width={width} height={focusH} t0={view.t0} zoom={view.zoom} duration={ch.info?.duration ?? duration} spec={spec} version={version} visible />
                     {freqTicks.map((f) => (
                       <span key={f} className="freq-tick mono" style={{ top: `${(1 - f / spec.fmax) * 100}%` }}>
                         {f / 1000} kHz
@@ -450,7 +471,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
                   )}
                 </div>
                 <div className="track" onPointerDown={onPanStart} onPointerMove={onPanMove} onPointerUp={() => onPanEnd(ch.track)}>
-                  <ChannelCanvas cache={cache} path={ch.path} width={width} height={rowH} t0={view.t0} zoom={view.zoom} duration={ch.info?.duration ?? duration} spec={spec} version={version} visible={visible && !!ch.info} />
+                  <ChannelCanvas cache={cache} path={ch.path} fileChannel={ch.fileChannel} width={width} height={rowH} t0={view.t0} zoom={view.zoom} duration={ch.info?.duration ?? duration} spec={spec} version={version} visible={visible && !!ch.info} />
                   {visible && renderLabels(ch.track, rowH, rowH >= 52)}
                   {playheadX !== null && playing?.track === ch.track && <span className="playhead" style={{ left: playheadX }} />}
                 </div>
@@ -473,7 +494,8 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
             <dl className="facts">
               <dt>Channel</dt>
               <dd className="mono">
-                {selChannel?.mic ?? "?"} · ch{String(sel.track).padStart(2, "0")}
+                {selChannel?.mic ?? "?"}
+                {sel.combinedChannel !== undefined ? ` · combined ch ${sel.combinedChannel}` : ` · ch${String(sel.track).padStart(2, "0")}`}
               </dd>
               <dt>Onset</dt>
               <dd className="mono">{formatTime(sel.onset, 3)}</dd>
@@ -481,6 +503,11 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
               <dd className="mono">{formatTime(sel.offset, 3)}</dd>
               <dt>Duration</dt>
               <dd className="mono">{Math.round((sel.offset - sel.onset) * 1000)} ms</dd>
+              {Object.entries(sel.fields)
+                .filter(([k]) => k !== "ch")
+                .map(([k, v]) => (
+                  <FieldRow key={k} name={k} value={v} />
+                ))}
               {sel.fmin !== undefined && (
                 <>
                   <dt>Band</dt>

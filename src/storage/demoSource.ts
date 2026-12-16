@@ -147,7 +147,7 @@ export const demoSource: Source = {
     await delay(5);
     return tile(trackOf(path), req);
   },
-  async audio(_path, t0, t1) {
+  async audio(_path, _channel, t0, t1) {
     const n = Math.max(0, Math.round((t1 - t0) * SR));
     const out = new Float32Array(n);
     for (let i = 0; i < n; i++) out[i] = 0.1 * Math.sin((2 * Math.PI * 7000 * i) / SR) * Math.min(1, i / 2000, (n - i) / 2000);

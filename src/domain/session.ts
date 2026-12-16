@@ -15,15 +15,22 @@ export interface Channel {
   /** Mic label such as LK-8A, or the file name without .wav when none is found. */
   mic: string;
   file: string;
+  /** Channel within the file, from 0: always 0 for one-mic files; the mic's place in a combined file. */
+  fileChannel: number;
 }
 
 export interface Label {
   id: string;
-  /** Track number of the channel the detector put it on. */
+  /** Track number of the channel the detector put it on (in this session's channel list). */
   track: number;
   onset: number;
   offset: number;
+  /** The call type: the label text before any key=value details. */
   text: string;
+  /** Details the detector wrote, such as call=0.934, conf=0.975, dish_margin_db=+11.0dB. */
+  fields: Record<string, string>;
+  /** For labels of a combined recording: the 1-based channel of the combined file (the ch=N detail). */
+  combinedChannel?: number;
   fmin?: number;
   fmax?: number;
 }
@@ -35,9 +42,15 @@ export interface LabelFile {
   track: number;
 }
 
+/**
+ * One run of the detector. `per-channel`: one `_chNN.txt` per track. `combined`: one Audacity file
+ * for a combined recording, each label naming its channel as ch=N. `predictions`: the detector's
+ * predictions.json for a combined recording, which carries the same calls with their scores.
+ */
 export interface LabelSet {
-  /** prefix|tag, unique within a folder. */
+  /** Unique within a folder. */
   key: string;
+  kind: "per-channel" | "combined" | "predictions";
   prefix: string;
   tag: string;
   files: LabelFile[];
@@ -59,7 +72,7 @@ export function parseChannels(fileNames: string[]): Channel[] {
   const unique = tracks.every((t) => Number.isFinite(t)) && new Set(tracks).size === tracks.length;
   const withTracks = parsed.map((p, i) => ({ ...p, track: unique ? p.track : i + 1 }));
   withTracks.sort((a, b) => a.track - b.track);
-  return withTracks.map((p, index) => ({ index, ...p }));
+  return withTracks.map((p, index) => ({ index, fileChannel: 0, ...p }));
 }
 
 /** The session's name, taken from the WAV names (folder names can disagree with them). */
@@ -84,10 +97,21 @@ export function findLabelSets(fileNames: string[]): LabelSet[] {
     if (!m?.groups) continue;
     const { prefix, tag } = m.groups;
     const key = `${prefix}|${tag}`;
-    if (!sets.has(key)) sets.set(key, { key, prefix, tag, files: [] });
+    if (!sets.has(key)) sets.set(key, { key, kind: "per-channel", prefix, tag, files: [] });
     sets.get(key)!.files.push({ file, prefix, tag, track: Number(m.groups.track) });
   }
-  return [...sets.values()].sort((a, b) => b.files.length - a.files.length || a.key.localeCompare(b.key));
+  const perChannel = [...sets.values()].sort((a, b) => b.files.length - a.files.length || a.key.localeCompare(b.key));
+  // A combined recording's labels: its single label .txt first (it carries every detail, including
+  // trill_contour_db), then predictions.json, which holds the same calls.
+  const combined: LabelSet[] = [];
+  for (const file of fileNames) {
+    if (file.toLowerCase() === "predictions.json") combined.push({ key: file, kind: "predictions", prefix: "", tag: "predictions.json", files: [{ file, prefix: "", tag: "", track: 0 }] });
+    else if (/\.txt$/i.test(file) && !LABEL_PATTERN.test(file) && /label/i.test(file)) {
+      const prefix = file.replace(/\.txt$/i, "");
+      combined.unshift({ key: file, kind: "combined", prefix, tag: prefix.replace(/^\d+_/, "").replace(/_labels$/i, ""), files: [{ file, prefix, tag: "", track: 0 }] });
+    }
+  }
+  return [...combined, ...perChannel];
 }
 
 /**
@@ -122,7 +146,74 @@ export function parseAudacityLabels(text: string, track: number, idPrefix = `t${
     const onset = Number(parts[0]);
     const offset = parts.length > 1 ? Number(parts[1]) : onset;
     if (!Number.isFinite(onset) || !Number.isFinite(offset)) continue;
-    out.push({ id: `${idPrefix}-${out.length}`, track, onset: Math.min(onset, offset), offset: Math.max(onset, offset), text: (parts.slice(2).join("\t") || "").trim() });
+    const { text: type, fields } = splitLabelText(parts.slice(2).join("\t"));
+    const ch = Number(fields.ch);
+    out.push({
+      id: `${idPrefix}-${out.length}`,
+      track,
+      onset: Math.min(onset, offset),
+      offset: Math.max(onset, offset),
+      text: type,
+      fields,
+      combinedChannel: Number.isInteger(ch) && ch > 0 ? ch : undefined
+    });
   }
   return out;
+}
+
+/** "trill call=0.934 conf=0.975 ch=7" → text "trill", fields {call, conf, ch}. */
+export function splitLabelText(raw: string): { text: string; fields: Record<string, string> } {
+  const words: string[] = [];
+  const fields: Record<string, string> = {};
+  for (const token of raw.trim().split(/\s+/).filter(Boolean)) {
+    const m = /^([A-Za-z_][\w-]*)=(.*)$/.exec(token);
+    if (m) fields[m[1]] = m[2];
+    else if (!Object.keys(fields).length) words.push(token);
+  }
+  return { text: words.join(" "), fields };
+}
+
+interface Prediction {
+  call_type?: string;
+  channel?: number;
+  start_time_s?: number;
+  end_time_s?: number;
+  [key: string]: unknown;
+}
+
+/** The detector's predictions.json: each detection with its channel, type and scores. */
+export function parsePredictions(text: string): Label[] {
+  const data = JSON.parse(text) as { files?: { detections?: Prediction[] }[] };
+  const dets = (data.files ?? []).flatMap((f) => f.detections ?? []);
+  const round = (v: unknown) => (typeof v === "number" ? (Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(3)) : String(v));
+  return dets
+    .filter((d) => typeof d.start_time_s === "number" && typeof d.end_time_s === "number")
+    .map((d, i) => {
+      const fields: Record<string, string> = {};
+      for (const [k, v] of Object.entries(d)) {
+        if (["call_type", "start_time_s", "end_time_s"].includes(k) || v === null || typeof v === "object") continue;
+        fields[k === "channel" ? "ch" : k] = round(v);
+      }
+      if (typeof d.channel === "number") fields.ch = String(d.channel);
+      return {
+        id: `pred-${i}`,
+        track: 0,
+        onset: d.start_time_s!,
+        offset: d.end_time_s!,
+        text: d.call_type ?? "",
+        fields,
+        combinedChannel: typeof d.channel === "number" ? d.channel : undefined
+      };
+    });
+}
+
+/**
+ * The mic in each channel of a combined recording, in order: mic names sorted as plain text
+ * (LK-10A, LK-10B, LK-11A, LK-1A, … LK-9B), with the reference mic moved to the end.
+ */
+export function combinedOrder(mics: string[], reference: string | null): string[] {
+  const sorted = [...mics].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  if (!reference) return sorted;
+  const ref = sorted.find((m) => m.toUpperCase() === reference.toUpperCase());
+  return ref ? [...sorted.filter((m) => m !== ref), ref] : sorted;
 }

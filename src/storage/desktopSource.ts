@@ -16,8 +16,8 @@ export const desktopSource: Source = {
     const buf = await invoke<ArrayBuffer>("spectrogram", { path, ...req });
     return new Uint8Array(buf);
   },
-  audio: async (path, t0, t1) => {
-    const buf = await invoke<ArrayBuffer>("read_audio", { path, t0, t1 });
+  audio: async (path, channel, t0, t1) => {
+    const buf = await invoke<ArrayBuffer>("read_audio", { path, channel, t0, t1 });
     return new Float32Array(buf);
   }
 };

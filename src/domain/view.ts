@@ -76,6 +76,7 @@ const TYPE_COLOURS: Record<string, string> = {
   unknown: "#6d7787",
   "sd-peep": "#86c26b",
   sd: "#86c26b",
+  "sd peep": "#86c26b",
   egg: "#b98a5e",
   tse: "#8fd0e3"
 };

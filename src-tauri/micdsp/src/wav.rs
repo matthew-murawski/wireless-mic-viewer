@@ -111,8 +111,9 @@ impl WavFile {
         }
     }
 
-    /// Samples `start..start+len` of the first channel. Frames before 0 or past the end read as 0.
-    pub fn read(&self, file: &mut File, start: i64, len: usize) -> Result<Vec<f32>, String> {
+    /// Samples `start..start+len` of one channel (from 0; clamped to the last). Frames before 0 or
+    /// past the end read as 0.
+    pub fn read(&self, file: &mut File, start: i64, len: usize, channel: u16) -> Result<Vec<f32>, String> {
         let mut out = vec![0f32; len];
         let frames = self.info.frames as i64;
         let first = start.max(0);
@@ -128,8 +129,9 @@ impl WavFile {
         let skip = (first - start) as usize;
         let ba = self.block_align as usize;
         let bits = self.info.bits_per_sample;
+        let ch_off = channel.min(self.info.channels - 1) as usize * (bits as usize / 8);
         for i in 0..n {
-            let b = &buf[i * ba..];
+            let b = &buf[i * ba + ch_off..];
             out[skip + i] = match (self.format, bits) {
                 (SampleFormat::Int, 8) => (b[0] as f32 - 128.0) / 128.0,
                 (SampleFormat::Int, 16) => i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0,
@@ -187,11 +189,11 @@ pub(crate) mod tests {
         assert_eq!(w.info.sample_rate, 48000);
         assert_eq!(w.info.frames, 1000);
         let mut f = w.open_data().unwrap();
-        let r = w.read(&mut f, -2, 5).unwrap();
+        let r = w.read(&mut f, -2, 5, 0).unwrap();
         assert_eq!(r[0], 0.0);
         assert_eq!(r[1], 0.0);
         assert!((r[2] - samples[0]).abs() < 1e-3);
-        let tail = w.read(&mut f, 998, 4).unwrap();
+        let tail = w.read(&mut f, 998, 4, 0).unwrap();
         assert!((tail[1] - samples[999]).abs() < 1e-3);
         assert_eq!(tail[2], 0.0);
     }

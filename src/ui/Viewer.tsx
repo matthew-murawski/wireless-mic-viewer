@@ -7,7 +7,7 @@ import { describePlace, distance, proximityOrder } from "../domain/micmap";
 import type { DisplaySettings } from "../domain/roseus";
 import { addLabel, addNote, deleteLabel, deleteNote, editedLabels, labelProvenance, startTrack, trackKey, TYPE_KEYS, updateLabel, updateNote, type Note, type NoteTarget } from "../domain/review";
 import type { Label } from "../domain/session";
-import { clampStart, formatTime, labelColour, MAX_ZOOM, MIN_ZOOM, secondsPerPixel, tickStep, zoomFor } from "../domain/view";
+import { clampStart, formatTime, labelColour, labelLanes, MAX_ZOOM, MIN_ZOOM, secondsPerPixel, tickStep, zoomFor } from "../domain/view";
 import type { Source } from "../storage/source";
 import { ChannelCanvas, type SpecSettings } from "./ChannelCanvas";
 import { Icon } from "./Icon";
@@ -186,6 +186,8 @@ export function Viewer({ source, session, denoised, micMap, micMapNote, settings
     }
     return m;
   }, [labels]);
+  // Labels that overlap on one mic (a background call under a focal one) go in lanes, one above the other.
+  const lanesByTrack = useMemo(() => new Map([...labelsByTrack].map(([t, ls]) => [t, labelLanes(ls)])), [labelsByTrack]);
   const selectedLabel = labels.find((l) => l.id === selected) ?? null;
   const selectedEdited = usingEdited && selected ? edited!.labels.find((l) => l.id === selected) ?? null : null;
 
@@ -531,6 +533,7 @@ export function Viewer({ source, session, denoised, micMap, micMapNote, settings
 
   const renderLabels = (track: number, h: number, big: boolean) => {
     const shown = (labelsByTrack.get(track) ?? []).map((l) => (draft?.id === l.id ? { ...l, onset: draft.onset, offset: draft.offset } : l));
+    const lanes = lanesByTrack.get(track);
     if (draft && draft.id === null && draft.track === track) shown.push({ id: "draft", track, onset: draft.onset, offset: draft.offset, text: lastType, fields: {} });
     return shown
       .filter((l) => l.offset >= view.t0 && l.onset <= viewEnd)
@@ -539,13 +542,17 @@ export function Viewer({ source, session, denoised, micMap, micMapNote, settings
         const on = l.id === selected || l.id === "draft";
         const left = (l.onset - view.t0) / spp;
         const w = Math.max(3, (l.offset - l.onset) / spp);
-        const showText = h >= 26 && l.text;
+        // Lane 0 at the bottom, where the pills have always been; later lanes stack above it.
+        const { lane, of } = lanes?.get(l.id) ?? { lane: 0, of: 1 };
+        const laneH = h / of;
+        const top = (of - 1 - lane) * laneH;
+        const showText = laneH >= 26 && l.text;
         return (
           <button
             key={l.id}
             type="button"
-            className={`label${on ? " on" : ""}${big ? " big" : ""}${h < 26 ? " tiny" : ""}${l.fields.source === "uncertain" ? " uncertain" : ""}${mode === "edit" ? " editable" : ""}`}
-            style={{ left, width: w, ["--c" as string]: c }}
+            className={`label${on ? " on" : ""}${big && laneH >= 52 ? " big" : ""}${laneH < 26 ? " tiny" : ""}${l.fields.source === "uncertain" ? " uncertain" : ""}${mode === "edit" ? " editable" : ""}`}
+            style={{ left, width: w, top, height: laneH, ["--c" as string]: c }}
             aria-label={`${l.text || "label"} at ${formatTime(l.onset)}`}
             onPointerDown={(e) => onLabelDown(e, l)}
             onPointerMove={onLabelMove}

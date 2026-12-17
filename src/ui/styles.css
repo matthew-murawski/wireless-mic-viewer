@@ -129,7 +129,7 @@ input:focus-visible, button:focus-visible, select:focus-visible { outline: 2px s
 .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #ffd54a; pointer-events: none; z-index: 5; }
 
 /* labels, in call-detector's style: guide lines at both edges, a pill at the bottom, the type above */
-.label { position: absolute; top: 0; bottom: 0; padding: 0; border: 0; background: transparent; border-left: 1.5px solid color-mix(in srgb, var(--c) 60%, transparent); border-right: 1.5px solid color-mix(in srgb, var(--c) 60%, transparent); cursor: pointer; z-index: 2; }
+.label { position: absolute; padding: 0; border: 0; background: transparent; border-left: 1.5px solid color-mix(in srgb, var(--c) 60%, transparent); border-right: 1.5px solid color-mix(in srgb, var(--c) 60%, transparent); cursor: pointer; z-index: 2; }
 .label.on { background: color-mix(in srgb, var(--c) 14%, transparent); border-color: var(--c); z-index: 3; }
 .label-pill { position: absolute; left: 2px; right: 2px; bottom: 3px; height: 5px; border-radius: 999px; border: 1.5px solid var(--c); background: rgba(12, 14, 17, 0.45); }
 .label.on .label-pill { background: var(--c); box-shadow: 0 0 0 1.5px #fff; }

@@ -87,3 +87,31 @@ export function labelColour(text: string): string {
   const key = text.trim().toLowerCase().replace(/\?$/, "").replace(/[- ]string$/, "").replace("trill-phee", "trillphee");
   return TYPE_COLOURS[key] ?? UNTYPED_COLOUR;
 }
+
+/**
+ * Lanes for labels that overlap in time on one channel (a call and a background call over it), so
+ * each is drawn in its own strip: lane 0 for the first, the next free lane for each one that starts
+ * before an earlier one has ended. Only labels in a run of overlaps share the height; a label that
+ * overlaps nothing keeps the whole row. Returns each label's lane and the lanes in its run.
+ */
+export function labelLanes<T extends { id: string; onset: number; offset: number }>(labels: T[]): Map<string, { lane: number; of: number }> {
+  const out = new Map<string, { lane: number; of: number }>();
+  let run: { id: string; lane: number }[] = [];
+  let ends: number[] = [];
+  let runEnd = -Infinity;
+  const close = () => {
+    for (const r of run) out.set(r.id, { lane: r.lane, of: ends.length });
+    run = [];
+    ends = [];
+  };
+  for (const l of [...labels].sort((a, b) => a.onset - b.onset || a.offset - b.offset)) {
+    if (l.onset >= runEnd) close();
+    let i = ends.findIndex((end) => end <= l.onset);
+    if (i < 0) i = ends.push(l.offset) - 1;
+    else ends[i] = l.offset;
+    run.push({ id: l.id, lane: i });
+    runEnd = Math.max(runEnd, l.offset);
+  }
+  close();
+  return out;
+}

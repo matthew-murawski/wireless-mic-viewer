@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatTime, heightBucket, labelColour, secondsPerPixel, visibleTiles, zoomFor } from "./view";
+import { formatTime, heightBucket, labelColour, labelLanes, secondsPerPixel, visibleTiles, zoomFor } from "./view";
 
 test("zoom levels step by root two and round trip", () => {
   assert.ok(Math.abs(secondsPerPixel(2) / secondsPerPixel(0) - 2) < 1e-9);
@@ -30,4 +30,21 @@ test("times and colours format", () => {
   assert.equal(labelColour("Phee"), "#e2b44c");
   assert.equal(labelColour("sd"), "#86c26b");
   assert.equal(labelColour("whatever"), "#dfe3e8");
+});
+
+test("overlapping labels on a channel get their own lanes; the rest keep the whole row", () => {
+  const lanes = labelLanes([
+    { id: "a", onset: 0, offset: 2 },
+    { id: "b", onset: 1, offset: 3 },
+    { id: "c", onset: 2, offset: 4 },
+    { id: "d", onset: 2.5, offset: 2.8 },
+    { id: "e", onset: 5, offset: 6 }
+  ]);
+  assert.deepEqual(["a", "b", "c", "d", "e"].map((id) => lanes.get(id)), [
+    { lane: 0, of: 3 },
+    { lane: 1, of: 3 },
+    { lane: 0, of: 3 },
+    { lane: 2, of: 3 },
+    { lane: 0, of: 1 }
+  ]);
 });

@@ -220,3 +220,10 @@ export function combinedOrder(mics: string[], reference: string | null): string[
   const ref = sorted.find((m) => m.toUpperCase() === reference.toUpperCase());
   return ref ? [...sorted.filter((m) => m !== ref), ref] : sorted;
 }
+
+/** The folder of denoised copies that goes with a recording folder: S1_denoised beside S1_drift_corrected. */
+export function denoisedFolderName(siblings: string[], folder: string): string | null {
+  const head = (name: string) => (name.split(/[_ ]/)[0] ?? "").toLowerCase();
+  if (/denoised/i.test(folder)) return null;
+  return siblings.find((n) => n !== folder && /denoised/i.test(n) && head(n) === head(folder)) ?? null;
+}

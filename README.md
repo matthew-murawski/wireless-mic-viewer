@@ -22,6 +22,7 @@ labels folder and label set for each session.
 | Sort around a mic | The target icon on a row: that mic goes in the middle, the nearest mics directly above and below, and so on outward. *Restore order* undoes it |
 | Session map | The *Session map* button: every label in the session, one row per mic. Click or drag to move there |
 | Labels | Click one for its details. ←/→ step through labels in time, Space plays the selected one, F focuses its mic, double-click plays it |
+| Denoised view | The *Denoised* button, or D: show and play denoised copies of the recording, when there are some (below) |
 | Display | The settings button: gain, range and the top frequency (Audacity's meanings), and the mic map folder |
 
 ### The catalog: calendar and list
@@ -58,6 +59,14 @@ The viewer looks for label sets in four places: the recording folder, folders in
 the name, folders beside it with "label" in the name and the same first word (`S1_new_labels` next to
 `S1_drift_corrected`), and any folder chosen with *Choose label folder*. One menu in the top bar lists
 the sets from all of them. `[` and `]` step through the sets, to compare runs on the same calls.
+
+### Denoised copies
+
+When a folder beside the recording has "denoised" in its name and the same first word (`S1_denoised` next
+to `S1_drift_corrected`), the *Denoised* button switches the spectrograms and playback to the files in it.
+Each copy needs the same file name, sample rate and length as the original; a mic without one keeps showing the
+original. Sessions always open on the original. The viewer doesn't make the copies, and they are only for
+looking and listening: short calls during cage bumps, tsiks above all, can be missing from them.
 
 ### Mic map
 

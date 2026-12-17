@@ -20,6 +20,8 @@ export interface ViewerSettings extends DisplaySettings {
 interface Props {
   source: Source;
   session: Session;
+  /** Show and play the denoised copies, where a mic has one. */
+  denoised: boolean;
   micMap: MicMap | null;
   micMapNote: string | null;
   settings: ViewerSettings;
@@ -76,8 +78,10 @@ function FieldRow({ name, value }: { name: string; value: string }) {
   );
 }
 
-export function Viewer({ source, session, micMap, micMapNote, settings, onSettings, onChooseMicMapFolder }: Props) {
+export function Viewer({ source, session, denoised, micMap, micMapNote, settings, onSettings, onChooseMicMapFolder }: Props) {
   const { duration } = session;
+  const copies = denoised ? session.denoised : null;
+  const pathOf = useCallback((c: SessionChannel) => copies?.get(c.track) ?? c.path, [copies]);
   const cache = useMemo(() => new TileCache(source, settings), [source, session.folder]); // eslint-disable-line react-hooks/exhaustive-deps
   const [version, setVersion] = useState(0);
   useEffect(() => cache.subscribe(() => setVersion((v) => v + 1)), [cache]);
@@ -232,7 +236,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
       const a = audio.current;
       a.ctx ??= new AudioContext();
       const from = Math.max(0, t0);
-      const samples = await source.audio(ch.path, ch.fileChannel, from, t1);
+      const samples = await source.audio(pathOf(ch), ch.fileChannel, from, t1);
       if (!samples.length) return;
       const buf = a.ctx.createBuffer(1, samples.length, ch.info.sampleRate);
       buf.copyToChannel(samples, 0);
@@ -249,7 +253,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
       };
       tick();
     },
-    [session.channels, source, stop]
+    [session.channels, source, stop, pathOf]
   );
 
   // Previous / next label, in time across all channels.
@@ -447,7 +451,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
                     </span>
                   </div>
                   <div className="track" onPointerDown={onPanStart} onPointerMove={onPanMove} onPointerUp={() => onPanEnd(null)}>
-                    <ChannelCanvas cache={cache} path={ch.path} fileChannel={ch.fileChannel} width={width} height={focusH} t0={view.t0} zoom={view.zoom} duration={ch.info?.duration ?? duration} spec={spec} version={version} visible />
+                    <ChannelCanvas cache={cache} path={pathOf(ch)} fileChannel={ch.fileChannel} width={width} height={focusH} t0={view.t0} zoom={view.zoom} duration={ch.info?.duration ?? duration} spec={spec} version={version} visible />
                     {freqTicks.map((f) => (
                       <span key={f} className="freq-tick mono" style={{ top: `${(1 - f / spec.fmax) * 100}%` }}>
                         {f / 1000} kHz
@@ -490,7 +494,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
                   )}
                 </div>
                 <div className="track" onPointerDown={onPanStart} onPointerMove={onPanMove} onPointerUp={() => onPanEnd(ch.track)}>
-                  <ChannelCanvas cache={cache} path={ch.path} fileChannel={ch.fileChannel} width={width} height={rowH} t0={view.t0} zoom={view.zoom} duration={ch.info?.duration ?? duration} spec={spec} version={version} visible={visible && !!ch.info} />
+                  <ChannelCanvas cache={cache} path={pathOf(ch)} fileChannel={ch.fileChannel} width={width} height={rowH} t0={view.t0} zoom={view.zoom} duration={ch.info?.duration ?? duration} spec={spec} version={version} visible={visible && !!ch.info} />
                   {rowH >= 140 &&
                     freqTicks.map((f) => (
                       <span key={f} className="freq-tick mono" style={{ top: `${(1 - f / spec.fmax) * 100}%` }}>
@@ -567,8 +571,14 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
             {text} <span className="mono muted">{n}</span>
           </span>
         ))}
+        {copies && (
+          <span className="small">
+            Denoised: short calls during bumps can be missing.
+            {copies.size < session.channels.length && ` ${session.channels.length - copies.size} mics have no denoised copy and show the original.`}
+          </span>
+        )}
         <span className="muted push small">
-          {isFocus ? "Click a row to switch mics · Esc goes back" : "Scroll to move · Alt+scroll to zoom · Shift+scroll for rows · ←/→ next label · Space plays it" + (session.labelSets.length > 1 ? " · [ ] label set" : "")}
+          {isFocus ? "Click a row to switch mics · Esc goes back" : "Scroll to move · Alt+scroll to zoom · Shift+scroll for rows · ←/→ next label · Space plays it" + (session.labelSets.length > 1 ? " · [ ] label set" : "") + (session.denoised ? " · D denoised" : "")}
         </span>
       </footer>
     </main>

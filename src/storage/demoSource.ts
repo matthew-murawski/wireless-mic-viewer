@@ -9,6 +9,8 @@ const ROOT = "demo/S1_session";
 const LABELS = "demo/S1_session/labels";
 /** A second run's labels, in a folder beside the recording, as the refined S1 labels are. */
 const NEW_LABELS = "demo/S1_new_labels";
+/** Denoised copies, in a folder beside the recording. */
+const DENOISED = "demo/S1_denoised";
 const MICMAP = "demo-micmap";
 const DATE = "2026-06-17";
 const PREFIX = "Demo_2026.06.17_S1";
@@ -81,7 +83,7 @@ function trackOf(path: string) {
 }
 
 /** Synthetic spectrogram in tile bytes (0 = -160 dB, 255 = 0 dB). */
-function tile(ch: number, req: TileRequest): Uint8Array {
+function tile(ch: number, req: TileRequest, quiet: boolean): Uint8Array {
   const { width: W, height: H } = req;
   const fmax = Math.min(req.fmax, SR / 2);
   const out = new Uint8Array(W * H);
@@ -105,6 +107,7 @@ function tile(ch: number, req: TileRequest): Uint8Array {
       if (a < 0.04) continue;
       a *= Math.min(1, u * 10, (1 - u) * 10);
       if (e.k === "noise") {
+        if (quiet) a *= 0.1;
         for (let y = 0; y < H; y++) col[y] += a * (0.25 + 0.6 * r()) * (0.35 + 0.65 * Math.exp(-(fmax * (1 - (y + 0.5) / H)) / 7000));
         continue;
       }
@@ -140,7 +143,8 @@ export const demoSource: Source = {
   kind: "demo",
   async listDir(path) {
     if (path === ROOT) return [...DEMO_MICS.map((_, i) => ({ name: wavName(i), isDir: false })), { name: "labels", isDir: true }];
-    if (path === "demo") return [{ name: "S1_session", isDir: true }, { name: "S1_new_labels", isDir: true }];
+    if (path === DENOISED) return DEMO_MICS.map((_, i) => ({ name: wavName(i), isDir: false }));
+    if (path === "demo") return [{ name: "S1_denoised", isDir: true }, { name: "S1_session", isDir: true }, { name: "S1_new_labels", isDir: true }];
     if (path === NEW_LABELS) return [{ name: "new_types.txt", isDir: false }];
     if (path === LABELS) return DEMO_MICS.map((_, i) => ({ name: `${PREFIX}_wireless_labels_demo_ch${String(i + 1).padStart(2, "0")}.txt`, isDir: false }));
     if (path === MICMAP) return [{ name: "4055", isDir: true }];
@@ -163,7 +167,7 @@ export const demoSource: Source = {
   },
   async spectrogram(path, req) {
     await delay(5);
-    return tile(trackOf(path), req);
+    return tile(trackOf(path), req, path.startsWith(DENOISED));
   },
   async audio(_path, _channel, t0, t1) {
     const n = Math.max(0, Math.round((t1 - t0) * SR));

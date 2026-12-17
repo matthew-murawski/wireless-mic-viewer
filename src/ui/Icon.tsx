@@ -11,6 +11,7 @@ const PATHS: Record<string, string> = {
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   tag: "M3 12V4h8l9 9-8 8zM7.5 7.5h.01",
   settings: "M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4",
+  denoise: "M3 12h3l2-7 3 14 2-7h8",
   close: "M6 6l12 12M18 6L6 18",
   expand: "M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5",
   play: "M7 5l12 7-12 7z",

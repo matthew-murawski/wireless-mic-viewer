@@ -15,7 +15,14 @@ const PATHS: Record<string, string> = {
   close: "M6 6l12 12M18 6L6 18",
   expand: "M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5",
   play: "M7 5l12 7-12 7z",
-  stop: "M7 7h10v10H7z"
+  stop: "M7 7h10v10H7z",
+  undo: "M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3",
+  redo: "M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3",
+  note: "M4 5h16v11H9l-5 4z",
+  pencil: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
+  history: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"
 };
 
 export function Icon({ name, size = 16 }: { name: keyof typeof PATHS | "target"; size?: number }) {

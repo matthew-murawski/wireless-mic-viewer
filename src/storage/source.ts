@@ -27,6 +27,10 @@ export interface Source {
   readonly kind: "desktop" | "demo";
   listDir(path: string): Promise<{ name: string; isDir: boolean }[]>;
   readText(path: string): Promise<string | null>;
+  /** Writes a text file, making its folder if needed. Only review files are written. */
+  writeText(path: string, contents: string): Promise<void>;
+  /** The signed-in user's name, to sign notes and edits ("" when unknown). */
+  userName(): Promise<string>;
   pickFolder(title: string): Promise<string | null>;
   wavInfo(path: string): Promise<WavInfo>;
   /** Tile bytes, height × width, top row first. 0 = DB_FLOOR, 255 = 0 dB. */

@@ -22,8 +22,33 @@ labels folder and label set for each session.
 | Sort around a mic | The target icon on a row: that mic goes in the middle, the nearest mics directly above and below, and so on outward. *Restore order* undoes it |
 | Session map | The *Session map* button: every label in the session, one row per mic. Click or drag to move there |
 | Labels | Click one for its details. ←/→ step through labels in time, Space plays the selected one, F focuses its mic, double-click plays it |
+| Playhead | Click a track or the time axis, then Space (or the play button above the axis) to listen from there |
 | Denoised view | The *Denoised* button, or D: show and play denoised copies of the recording, when there are some (below) |
 | Display | The settings button: gain, range and the top frequency (Audacity's meanings), and the mic map folder |
+
+### Modes: View, Annotate and Edit
+
+The bar above the time axis switches modes (V, A, E), with undo and redo (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y)
+for every note and edit.
+
+- **View**: as before. Click a track (or the time axis) to place the playhead; Space plays from it on
+  that mic, and the view follows. With a label selected, Space plays the label.
+- **Annotate**: click anywhere on a track to leave a note there, as a bubble; click a label to comment
+  on it. *Notes & changes* lists every note and takes session-wide notes. Click a bubble to change it.
+- **Edit**: works on an edited copy of the current label set; the detector's labels are never changed.
+  Drag on a track to draw a label, drag a label to move it or its edges to resize it, right-click (or
+  Delete) removes it. Keys set the selected label's type: P phee and T trill (as in the perceived call
+  annotator), H trillphee, W twitter, K tsik, S sd, C cry, O other, U unknown, X rejected.
+  *Automatic / Edited* in View and Annotate switches between the two to compare them.
+
+Every change to an edited copy is recorded with who made it and when (the *Changes* tab, and the label
+card), and each edited label remembers the automatic label it came from.
+
+Reviews save a moment after each change, to a folder beside the recording (`S1_drift_corrected_review`
+next to `S1_drift_corrected`; for catalog sessions, `reviews/<session id>` in the catalog):
+`review.json` holds the notes, edited copies and their history, and `edited_<label set>.txt` is each
+edited copy as one Audacity label file, each label naming its mic (`mic=LK-2B`) and whether it was
+`edit=kept`, `changed` or `added`.
 
 ### The catalog: calendar and list
 
@@ -40,7 +65,7 @@ out). Focal and background labels can be shown together or apart. The app tries 
 the catalog's order, so a recording that is not on this PC opens from the server.
 
 The catalog is `datasets.json` (categories, datasets, audio folders, channel layouts), one JSON file per
-dataset with its `days` and `sessions`, and the label files. The viewer only reads it.
+dataset with its `days` and `sessions`, and the label files. The viewer only reads it, apart from saving reviews in its `reviews` folder.
 `src/domain/catalog.ts` documents the fields.
 
 ### Labels
@@ -81,11 +106,12 @@ reads it. The rows also show each mic's cage and monkeys.
   spectrogram tiles: Hann window (512 samples at 48 kHz, the same length in time at other rates),
   zero padding ×4, linear frequency axis. Tiles hold levels in dB, so gain and range changes only
   re-colour.
-- `src-tauri/src/lib.rs`: the Tauri commands (`list_dir`, `read_text`, `wav_info`, `spectrogram`,
-  `read_audio`).
+- `src-tauri/src/lib.rs`: the Tauri commands (`list_dir`, `read_text`, `write_text`, `user_name`, `wav_info`,
+  `spectrogram`, `read_audio`).
 - `src/app/tiles.ts`: fetches 512-px tiles a few at a time, newest first, drops ones scrolled away,
   colours them with the roseus map.
-- `src/domain`: file-name parsing, the catalog, Audacity labels, the mic map CSV and proximity order, zoom maths.
+- `src/domain`: file-name parsing, the catalog, Audacity labels, the mic map CSV and proximity order, zoom maths,
+  and reviews (`review.ts`: notes, edited label copies, their history, undo and redo).
 - `src/ui`: the start screen (`Home`, `CalendarView`, `ListView`, `DayPanel`) and the viewer.
 
 ## Developing

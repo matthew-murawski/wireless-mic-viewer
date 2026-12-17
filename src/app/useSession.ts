@@ -46,6 +46,14 @@ export interface Session {
   catalog: { title: string; labels: Label[]; warnings: string[] } | null;
   /** Denoised copies from a folder beside the recording (S1_denoised), by track. For looking and listening. */
   denoised: Map<number, string> | null;
+  /** Where notes and edited labels are saved: a folder beside the recording, or in the catalog. */
+  reviewFolder: string | null;
+}
+
+/** S1_drift_corrected_review beside S1_drift_corrected; a "review" folder inside one at a drive's root. */
+export function reviewFolderFor(folder: string): string {
+  const parent = parentPath(folder);
+  return parent ? joinPath(parent, `${baseName(folder)}_review`) : joinPath(folder, "review");
 }
 
 /** Catalog sessions are remembered by id in place of a folder. */
@@ -232,7 +240,8 @@ export function useSession() {
           combinedFile: combined?.file ?? null,
           combinedMics,
           catalog: null,
-          denoised: null
+          denoised: null,
+          reviewFolder: reviewFolderFor(folder)
         };
         setBusy("Reading labels…");
         // Labels: a folder chosen earlier, the recording folder, "labels" folders inside it, and
@@ -316,7 +325,8 @@ export function useSession() {
           combinedFile: null,
           combinedMics: [],
           catalog: { title: formatDay(c.date), labels, warnings: [...new Set([...c.labels.flatMap((l) => l.warning ?? []), ...missing])] },
-          denoised: null
+          denoised: null,
+          reviewFolder: joinPath(catalog.folder, "reviews", c.id)
         };
         setSession(s);
         setMicMapDate(null);

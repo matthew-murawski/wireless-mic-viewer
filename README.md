@@ -78,7 +78,7 @@ the top bar picks one. Colours follow call-detector's call types (phee, trill, t
 A combined recording's labels come as one `.txt` for all channels instead. Each label names its channel
 as `ch=N`, counting from 1 in the combined file. It can also name its source mic as `mic=LK-2B`,
 and then it goes on that mic's track whatever `ch` says. Every other `key=value` appears on the label
-card. Labels with `source=uncertain` are drawn dashed. The detector's `predictions.json` also loads.
+card. Labels with `source=uncertain` are drawn dashed. Labels that overlap on one mic (a background call under a focal one) are drawn in lanes, one above the other. The detector's `predictions.json` also loads.
 
 The viewer looks for label sets in four places: the recording folder, folders inside it with "label" in
 the name, folders beside it with "label" in the name and the same first word (`S1_new_labels` next to

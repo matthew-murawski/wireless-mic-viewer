@@ -1,4 +1,4 @@
-//! The desktop shell of the wireless mic viewer: file access, WAV info, spectrogram tiles and audio.
+//! The desktop shell of the wireless mic viewer: file access (and saving reviews), WAV info, spectrogram tiles and audio.
 //! The data folders are chosen at runtime, so the app uses these few commands instead of a scoped
 //! file-system plugin.
 
@@ -56,6 +56,25 @@ fn read_text(path: String) -> Result<Option<String>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(to_error(&p, e)),
     }
+}
+
+/// Writes a text file (a review), making its folder if needed. The text goes to a temporary file first
+/// and is then renamed over the old one, so a crash never leaves half a file.
+#[tauri::command]
+fn write_text(path: String, contents: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if let Some(dir) = p.parent() {
+        fs::create_dir_all(dir).map_err(|e| to_error(dir, e))?;
+    }
+    let tmp = p.with_extension("tmp");
+    fs::write(&tmp, contents.as_bytes()).map_err(|e| to_error(&tmp, e))?;
+    fs::rename(&tmp, &p).map_err(|e| to_error(&p, e))
+}
+
+/// The signed-in user's name, to sign notes and edits.
+#[tauri::command]
+fn user_name() -> String {
+    std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default()
 }
 
 #[tauri::command]
@@ -136,7 +155,7 @@ pub fn run() {
             app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![read_text, list_dir, wav_info, spectrogram, read_audio])
+        .invoke_handler(tauri::generate_handler![read_text, write_text, user_name, list_dir, wav_info, spectrogram, read_audio])
         .run(tauri::generate_context!())
         .expect("error while running Wireless Mic Viewer");
 }

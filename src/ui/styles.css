@@ -151,7 +151,7 @@ input:focus-visible, button:focus-visible, select:focus-visible { outline: 2px s
 .facts { display: grid; grid-template-columns: 76px 1fr; row-gap: 6px; margin: 0; font-size: 12px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
-.card-actions { display: flex; gap: 2px; border-top: 1px solid #f0f0ee; padding-top: 8px; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 2px; border-top: 1px solid #f0f0ee; padding-top: 8px; }
 
 .legend { flex: none; display: flex; align-items: center; gap: 14px; padding-left: 188px; color: var(--ink-2); font-size: 12px; min-height: 20px; }
 .legend-item { display: flex; align-items: center; gap: 6px; }
@@ -239,3 +239,42 @@ input:focus-visible, button:focus-visible, select:focus-visible { outline: 2px s
 .tree-caret { flex: none; width: 14px; height: 14px; color: var(--muted); }
 .list-detail { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 10px; }
 .list-detail > * { max-width: 720px; }
+
+/* review: modes, playhead, notes, editing */
+.mode-bar { flex: none; display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.segmented button { display: inline-flex; align-items: center; gap: 6px; }
+.segmented.small button { height: 24px; padding: 0 10px; font-size: 12px; }
+.stage-row { flex: 1 1 auto; min-height: 0; display: flex; gap: 8px; }
+.stage-row .stage { flex: 1 1 auto; min-width: 0; }
+.track.mode-annotate { cursor: cell; }
+.track.mode-edit { cursor: crosshair; }
+.track.mode-annotate:active, .track.mode-edit:active { cursor: inherit; }
+.label.editable { cursor: grab; }
+.label.editable::before, .label.editable::after { content: ""; position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.label.editable::before { left: -2px; }
+.label.editable::after { right: -2px; }
+.cursor-line { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255, 213, 74, 0.35); pointer-events: none; z-index: 4; }
+.cursor-line.mine { width: 2px; background: rgba(255, 213, 74, 0.9); }
+.axis { cursor: pointer; }
+.axis-cursor { position: absolute; bottom: 0; width: 0; height: 0; transform: translateX(-5px); border: 5px solid transparent; border-top: 7px solid #e0a800; border-bottom: 0; }
+.note-bubble { position: absolute; z-index: 6; max-width: 180px; height: 18px; padding: 0 7px; display: inline-flex; align-items: center; gap: 4px; border: 1px solid #f5d76e; border-radius: 9px 9px 9px 2px; background: #fff7d1; color: #3d2f00; font-size: 11px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); cursor: pointer; }
+.note-bubble.small { height: 14px; padding: 0 3px; }
+.note-bubble.on-label { background: #e8f0ff; border-color: #9cbcf7; color: #10295c; }
+.note-bubble:hover { z-index: 7; max-width: 320px; }
+.note-bubble-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-editor { right: auto; bottom: auto; width: 300px; z-index: 25; }
+.note-text { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fafaf9; font: inherit; font-size: 12px; line-height: 1.45; resize: vertical; user-select: text; }
+.link-btn.danger { color: var(--danger); display: inline-flex; align-items: center; gap: 4px; }
+.review-panel { flex: none; width: 312px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px; min-height: 0; }
+.panel-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; user-select: text; }
+.pad { margin: 0; padding: 0 8px; line-height: 1.45; }
+.note-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.note-row:hover:not(:disabled) { background: #f4f4f2; }
+.note-row-text { font-size: 12px; line-height: 1.4; white-space: pre-wrap; }
+.session-note-box { display: flex; flex-direction: column; gap: 2px; }
+.label-edit { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #f0f0ee; padding-top: 8px; }
+.type-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.type-btn { height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 12px; text-align: left; }
+.type-btn .key { width: 16px; color: var(--muted); }
+.type-btn.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, white); font-weight: 600; }
+.label-history { margin: 0; padding-left: 16px; color: var(--muted); max-height: 90px; overflow-y: auto; }

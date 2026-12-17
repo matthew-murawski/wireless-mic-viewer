@@ -7,6 +7,8 @@ export const desktopSource: Source = {
   kind: "desktop",
   listDir: (path) => invoke<{ name: string; isDir: boolean }[]>("list_dir", { path }),
   readText: (path) => invoke<string | null>("read_text", { path }),
+  writeText: (path, contents) => invoke<void>("write_text", { path, contents }),
+  userName: () => invoke<string>("user_name"),
   pickFolder: async (title) => {
     const picked = await open({ directory: true, multiple: false, title });
     return typeof picked === "string" ? picked : null;

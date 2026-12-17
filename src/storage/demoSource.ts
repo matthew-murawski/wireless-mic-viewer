@@ -137,6 +137,16 @@ function tile(ch: number, req: TileRequest, quiet: boolean): Uint8Array {
   return out;
 }
 
+/** Files the demo "writes" (reviews), kept in the browser so they survive a reload. */
+const WRITTEN = "wmv.demoFiles";
+function written(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(WRITTEN) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const demoSource: Source = {
@@ -153,11 +163,19 @@ export const demoSource: Source = {
     return [];
   },
   async readText(path) {
+    const saved = written()[path];
+    if (saved !== undefined) return saved;
     const m = /_ch(\d+)\.txt$/.exec(path);
     if (m) return labelText(Number(m[1]));
     if (path.endsWith("mic_map.csv")) return micMapCsv();
     if (path === `${NEW_LABELS}/new_types.txt`) return newTypesText();
     return null;
+  },
+  async writeText(path, contents) {
+    localStorage.setItem(WRITTEN, JSON.stringify({ ...written(), [path]: contents }));
+  },
+  async userName() {
+    return "demo";
   },
   async pickFolder(title) {
     return /mic map/i.test(title) ? MICMAP : ROOT;

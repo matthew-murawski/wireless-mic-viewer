@@ -84,6 +84,6 @@ const TYPE_COLOURS: Record<string, string> = {
 export const UNTYPED_COLOUR = "#dfe3e8";
 
 export function labelColour(text: string): string {
-  const key = text.trim().toLowerCase().replace(/\?$/, "");
+  const key = text.trim().toLowerCase().replace(/\?$/, "").replace(/[- ]string$/, "").replace("trill-phee", "trillphee");
   return TYPE_COLOURS[key] ?? UNTYPED_COLOUR;
 }

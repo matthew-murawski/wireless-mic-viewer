@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 
+import { audioPaths, formatDay, type Catalog, type CatalogSession } from "../domain/catalog";
 import { parseMicMapCsv, type MicPlace } from "../domain/micmap";
 import { combinedOrder, dateFromName, findLabelSets, parseAudacityLabels, parseChannels, parsePredictions, rankLabelSets, sessionName, type Channel, type Label, type LabelSet } from "../domain/session";
 import { baseName, createSource, joinPath, parentPath, type Source, type WavInfo } from "../storage/source";
@@ -41,9 +42,14 @@ export interface Session {
   combinedFile: string | null;
   /** The mic in each channel of the combined recording, in order. */
   combinedMics: string[];
+  /** Set when the session was opened from the catalog. */
+  catalog: { title: string; labels: Label[]; warnings: string[] } | null;
 }
 
-interface Remembered {
+/** Catalog sessions are remembered by id in place of a folder. */
+export const CATALOG_PREFIX = "catalog:";
+
+export interface Remembered {
   folder: string;
   name: string;
   labelFolder?: string | null;
@@ -203,7 +209,8 @@ export function useSession() {
           labels: [],
           unmatchedLabels: 0,
           combinedFile: combined?.file ?? null,
-          combinedMics
+          combinedMics,
+          catalog: null
         };
         setBusy("Reading labels…");
         // Labels: a folder chosen earlier, the recording folder, "labels" folders inside it, and
@@ -229,6 +236,77 @@ export function useSession() {
     [source, loadLabelSets]
   );
 
+  /** Opens a session of the catalog: the first copy of its audio that can be read, and its labels. */
+  const openCatalogSession = useCallback(
+    async (catalog: Catalog, c: CatalogSession) => {
+      const dataset = catalog.datasets.find((d) => d.id === c.dataset);
+      if (!source || !dataset) return;
+      setError(null);
+      setBusy(`Opening S${c.session}…`);
+      try {
+        const paths = audioPaths(dataset, c);
+        let path: string | null = null;
+        let info: WavInfo | null = null;
+        for (const p of paths) {
+          info = await source.wavInfo(p).catch(() => null);
+          if (info) {
+            path = p;
+            break;
+          }
+        }
+        if (!path || !info) throw new Error(`Can't read the audio for S${c.session}. Looked in: ${paths.join(", ")}`);
+        const names = catalog.channel_maps[c.channel_map] ?? [];
+        const channels: SessionChannel[] = Array.from({ length: info.channels }, (_, i) => ({ track: i + 1, mic: names[i] ?? `Channel ${i + 1}`, file: c.audio_file, fileChannel: i, path: path!, info }))
+          .filter((ch) => ch.mic !== "sync") // a timing pulse, not sound
+          .map((ch, index) => ({ ...ch, index }));
+        setBusy("Reading labels…");
+        const missing: string[] = [];
+        const labels = (
+          await Promise.all(
+            c.labels.map(async (l, i) => {
+              const text = await source.readText(joinPath(catalog.folder, l.file));
+              if (text === null) missing.push(`Missing label file: ${l.file}`);
+              return parseAudacityLabels(text ?? "", l.channel, `${l.layer}${i}`).map((x) => ({ ...x, fields: { ...x.fields, layer: l.layer, ...(l.animal ? { animal: l.animal } : {}) } }));
+            })
+          )
+        )
+          .flat()
+          .sort((a, b) => a.onset - b.onset);
+        const layers = [...new Set(c.labels.map((l) => l.layer))];
+        const labelSets: LabelSet[] = [
+          ...(layers.length > 1 ? [{ key: "all", tag: "Focal and background" }] : []),
+          ...layers.map((l) => ({ key: l, tag: l === "focal" ? "Focal" : "Background" }))
+        ].map((x) => ({ ...x, kind: "catalog" as const, prefix: "", files: [] }));
+        const s: Session = {
+          folder: CATALOG_PREFIX + c.id,
+          name: `${c.animals.length > 1 ? dataset.label : c.animals[0]} S${c.session}`,
+          date: c.date,
+          channels,
+          duration: info.duration,
+          sampleRate: info.sampleRate,
+          labelFolder: null,
+          labelFolders: [],
+          labelSets,
+          labelSetKey: labelSets[0]?.key ?? null,
+          labels,
+          unmatchedLabels: 0,
+          combinedFile: null,
+          combinedMics: [],
+          catalog: { title: formatDay(c.date), labels, warnings: [...new Set([...c.labels.flatMap((l) => l.warning ?? []), ...missing])] }
+        };
+        setSession(s);
+        setMicMapDate(null);
+        remember(s);
+        setRecent(loadRecent());
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [source]
+  );
+
   const pickAndOpen = useCallback(async () => {
     if (!source) return;
     const folder = await source.pickFolder("Choose the folder with the session's .wav files");
@@ -252,6 +330,11 @@ export function useSession() {
 
   const chooseLabelSet = useCallback(
     async (key: string) => {
+      if (session?.catalog) {
+        const all = session.catalog.labels;
+        setSession({ ...session, labelSetKey: key, labels: key === "all" ? all : all.filter((l) => l.fields.layer === key) });
+        return;
+      }
       if (!session?.labelFolders.length) return;
       const next = await loadLabelSets(session, session.labelFolders, key);
       setSession(next);
@@ -278,7 +361,7 @@ export function useSession() {
   useEffect(() => {
     let cancelled = false;
     setMicMap(null);
-    if (!source || !session) return;
+    if (!source || !session || session.catalog) return;
     if (!micMapFolder) {
       setMicMapNote("Choose the mic map's data folder to sort mics by distance.");
       return;
@@ -315,6 +398,7 @@ export function useSession() {
     setError,
     recent,
     openFolder,
+    openCatalogSession,
     pickAndOpen,
     closeSession: () => setSession(null),
     chooseLabelFolder,

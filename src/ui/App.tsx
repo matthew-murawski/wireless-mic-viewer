@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { useSession } from "../app/useSession";
+import { useCatalog } from "../app/useCatalog";
+import { CATALOG_PREFIX, useSession, type Remembered } from "../app/useSession";
+import { formatDay } from "../domain/catalog";
 import { combinedOrder } from "../domain/session";
 import { formatTime } from "../domain/view";
 import { baseName } from "../storage/source";
+import { Home } from "./Home";
 import { Icon } from "./Icon";
 import { UpdatePill } from "./Updater";
 import { Viewer, type ViewerSettings } from "./Viewer";
@@ -21,6 +24,7 @@ function loadSettings(): ViewerSettings {
 
 export function App() {
   const s = useSession();
+  const c = useCatalog(s.source);
   const [settings, setSettings] = useState<ViewerSettings>(loadSettings);
   const [menu, setMenu] = useState<"session" | "settings" | null>(null);
   const onSettings = useCallback((patch: Partial<ViewerSettings>) => setSettings((v) => ({ ...v, ...patch })), []);
@@ -47,7 +51,35 @@ export function App() {
 
   if (!s.source) return <div className="shell center muted">{s.error ?? "Starting…"}</div>;
 
+  // Recent sessions open from the catalog or from their folder; ones the catalog no longer has are left out.
+  const inCatalog = (r: Remembered) => (r.folder.startsWith(CATALOG_PREFIX) ? c.catalog?.byId.get(r.folder.slice(CATALOG_PREFIX.length)) : undefined);
+  const recent = s.recent
+    .filter((r) => !r.folder.startsWith(CATALOG_PREFIX) || inCatalog(r))
+    .map((r) => {
+      const found = inCatalog(r);
+      return {
+        key: r.folder,
+        name: r.name,
+        detail: found ? formatDay(found.date) : baseName(r.folder),
+        open: () => void (found ? s.openCatalogSession(c.catalog!, found) : s.openFolder(r.folder))
+      };
+    });
+
   const session = s.session;
+  if (!session && c.loading) return <div className="shell center muted">Reading the catalog…</div>;
+  if (!session && c.catalog) {
+    const problem = s.error ?? c.error;
+    return (
+      <>
+        <Home catalog={c.catalog} busy={s.busy} recent={recent} onOpen={(x) => void s.openCatalogSession(c.catalog!, x)} onOpenFolder={s.pickAndOpen} onChooseCatalog={c.chooseFolder} />
+        {problem && (
+          <div className="toast" onClick={() => (s.setError(null), c.setError(null))}>
+            {problem}
+          </div>
+        )}
+      </>
+    );
+  }
   if (!session) {
     return (
       <div className="shell center">
@@ -58,14 +90,17 @@ export function App() {
             <Icon name="folder" /> Open recording folder
           </button>
           {s.busy && <p className="muted">{s.busy}</p>}
-          {s.error && <p className="error-text">{s.error}</p>}
-          {s.recent.length > 0 && (
+          {(s.error ?? c.error) && <p className="error-text">{s.error ?? c.error}</p>}
+          <button type="button" className="link-btn" onClick={c.chooseFolder}>
+            Choose catalog folder…
+          </button>
+          {recent.length > 0 && (
             <div className="recent">
               <div className="popover-title">Recent sessions</div>
-              {s.recent.map((r) => (
-                <button key={r.folder} type="button" className="menu-item" onClick={() => s.openFolder(r.folder)}>
+              {recent.map((r) => (
+                <button key={r.key} type="button" className="menu-item" onClick={r.open}>
                   <span>{r.name}</span>
-                  <span className="muted small mono">{baseName(r.folder)}</span>
+                  <span className="muted small">{r.detail}</span>
                 </button>
               ))}
             </div>
@@ -81,6 +116,11 @@ export function App() {
     <div className="shell">
       <header className="topbar">
         <div className="topbar-side">
+          {c.catalog && (
+            <button type="button" className="icon-btn" aria-label="Back to all recordings" title="Back to all recordings" onClick={() => (setMenu(null), s.closeSession())}>
+              <Icon name="chevronLeft" />
+            </button>
+          )}
           <div className="popover-anchor">
             <button type="button" className="room-btn" onClick={() => setMenu(menu === "session" ? null : "session")}>
               {session.name}
@@ -89,26 +129,29 @@ export function App() {
             {menu === "session" && (
               <div className="popover left">
                 <button type="button" className="menu-item" onClick={() => (setMenu(null), s.pickAndOpen())}>
-                  Open another session…
+                  Open recording folder…
                 </button>
-                <button type="button" className="menu-item" onClick={() => (setMenu(null), s.chooseLabelFolder())}>
-                  Choose labels folder…
-                </button>
-                {s.recent.filter((r) => r.folder !== session.folder).length > 0 && <div className="sep" />}
-                {s.recent
-                  .filter((r) => r.folder !== session.folder)
+                {!session.catalog && (
+                  <button type="button" className="menu-item" onClick={() => (setMenu(null), s.chooseLabelFolder())}>
+                    Choose labels folder…
+                  </button>
+                )}
+                {recent.filter((r) => r.key !== session.folder).length > 0 && <div className="sep" />}
+                {recent
+                  .filter((r) => r.key !== session.folder)
                   .slice(0, 6)
                   .map((r) => (
-                    <button key={r.folder} type="button" className="menu-item" onClick={() => (setMenu(null), s.openFolder(r.folder))}>
+                    <button key={r.key} type="button" className="menu-item" onClick={() => (setMenu(null), r.open())}>
                       {r.name}
                     </button>
                   ))}
                 <div className="sep" />
-                <div className="popover-title mono">{session.folder}</div>
+                <div className="popover-title mono">{session.catalog ? session.channels[0]?.path : session.folder}</div>
               </div>
             )}
           </div>
           <span className="muted small nowrap">
+            {session.catalog && `${session.catalog.title} · `}
             {session.channels.length} mics · {formatTime(session.duration, 0)} · {(session.sampleRate / 1000).toFixed(0)} kHz
           </span>
         </div>
@@ -121,23 +164,27 @@ export function App() {
                 {session.labelSets.map((x) => (
                   <option key={x.key} value={x.key}>
                     {session.labelFolders.length > 1 && x.folder ? `${baseName(x.folder)} / ` : ""}
-                    {x.kind === "per-channel" ? `${x.tag} (${x.files.length} files)` : x.files[0].file}
+                    {x.kind === "catalog" ? x.tag : x.kind === "per-channel" ? `${x.tag} (${x.files.length} files)` : x.files[0].file}
                   </option>
                 ))}
               </select>
             </label>
+          ) : session.catalog ? (
+            <span className="muted nowrap">{set ? `${set.tag} labels · ${session.labels.length}` : "No labels"}</span>
           ) : (
             <button type="button" className="ghost-btn" onClick={s.chooseLabelFolder} title={session.labelFolder ?? "No labels loaded"}>
               <Icon name="tag" size={14} />
               {set ? `${set.kind === "per-channel" ? set.tag : "Labels"} · ${session.labels.length}` : "Add labels…"}
             </button>
           )}
-          <label className="slider-pill">
-            <Icon name="rows" size={15} />
-            Row height
-            <input type="range" min={18} max={120} step={2} value={settings.rowH} onChange={(e) => onSettings({ rowH: Number(e.target.value) })} aria-label="Row height" />
-            <span className="mono muted">{settings.rowH}px</span>
-          </label>
+          {!session.catalog && (
+            <label className="slider-pill">
+              <Icon name="rows" size={15} />
+              Row height
+              <input type="range" min={18} max={120} step={2} value={settings.rowH} onChange={(e) => onSettings({ rowH: Number(e.target.value) })} aria-label="Row height" />
+              <span className="mono muted">{settings.rowH}px</span>
+            </label>
+          )}
         </div>
 
         <div className="topbar-side right">
@@ -173,18 +220,22 @@ export function App() {
                   </select>
                   <span />
                 </label>
-                <div className="sep" />
-                <div className="popover-title">Mic map</div>
-                <div className="small mono wrap muted">{s.micMapFolder ?? "No folder chosen"}</div>
-                <button type="button" className="ghost-btn bordered" onClick={s.chooseMicMapFolder}>
-                  {s.micMapFolder ? "Change folder…" : "Choose mic map folder…"}
-                </button>
-                <label className="field">
-                  <span>Date</span>
-                  <input type="date" value={s.micMapDate ?? ""} onChange={(e) => s.setMicMapDate(e.target.value || null)} />
-                  <span />
-                </label>
-                <div className="small muted">{s.micMap ? `Room ${s.micMap.room}, ${s.micMap.places.size} mics placed` : s.micMapNote}</div>
+                {!session.catalog && (
+                  <>
+                    <div className="sep" />
+                    <div className="popover-title">Mic map</div>
+                    <div className="small mono wrap muted">{s.micMapFolder ?? "No folder chosen"}</div>
+                    <button type="button" className="ghost-btn bordered" onClick={s.chooseMicMapFolder}>
+                      {s.micMapFolder ? "Change folder…" : "Choose mic map folder…"}
+                    </button>
+                    <label className="field">
+                      <span>Date</span>
+                      <input type="date" value={s.micMapDate ?? ""} onChange={(e) => s.setMicMapDate(e.target.value || null)} />
+                      <span />
+                    </label>
+                    <div className="small muted">{s.micMap ? `Room ${s.micMap.room}, ${s.micMap.places.size} mics placed` : s.micMapNote}</div>
+                  </>
+                )}
                 {session.combinedFile && <CombinedOrder mics={session.combinedMics} defaults={session.channels.map((c) => c.mic)} onApply={s.setCombinedMics} />}
               </div>
             )}
@@ -192,6 +243,11 @@ export function App() {
         </div>
       </header>
 
+      {session.catalog?.warnings.map((w) => (
+        <div key={w} className="notice">
+          {w}
+        </div>
+      ))}
       {session.unmatchedLabels > 0 && (
         <div className="notice">
           {session.unmatchedLabels} labels name a channel with no mic. Check the combined file's channel order in Settings.

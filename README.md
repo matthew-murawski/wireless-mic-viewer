@@ -5,7 +5,8 @@ spectrogram stacked full width, with each label drawn on the channel it was dete
 
 ## Using it
 
-Double-click **Wireless Mic Viewer** on the desktop, then **Open recording folder** and choose the
+Double-click **Wireless Mic Viewer** on the desktop. It starts on the recording catalog (below). To open a
+folder that is not in the catalog, use *Open other › Open recording folder* and choose the
 folder with the session's `.wav` files (one per mic, named like `HomeCage_2026.07.13_S6_01-LK-8A.wav`).
 Label files in the same folder, or in a `labels` folder inside it, load with it. Otherwise use the
 label button in the top bar (or the session menu › *Choose labels folder…*). The app remembers the
@@ -22,6 +23,24 @@ labels folder and label set for each session.
 | Session map | The *Session map* button: every label in the session, one row per mic. Click or drag to move there |
 | Labels | Click one for its details. ←/→ step through labels in time, Space plays the selected one, F focuses its mic, double-click plays it |
 | Display | The settings button: gain, range and the top frequency (Audacity's meanings), and the mic map folder |
+
+### The catalog: calendar and list
+
+The start screen shows every recording in the catalog, `D:\mic-catalog` unless another folder is chosen
+with *Open other › Change catalog folder*. Without a catalog, the app starts with the folder button alone.
+
+- **Calendar**: a month at a time, days coloured by dataset. The months on the left jump to any month.
+  Click a day for its sessions, notes, setup changes and audio paths.
+- **List**: experiment, dataset, day, session. Double-click a session to open it.
+- The dataset names in the top bar are the colour key; click one to hide or show it.
+
+A session opens with one row per channel, named by what its mic was aimed at (sync channels are left
+out). Focal and background labels can be shown together or apart. The app tries each audio folder in
+the catalog's order, so a recording that is not on this PC opens from the server.
+
+The catalog is `datasets.json` (categories, datasets, audio folders, channel layouts), one JSON file per
+dataset with its `days` and `sessions`, and the label files. The viewer only reads it.
+`src/domain/catalog.ts` documents the fields.
 
 ### Labels
 
@@ -57,8 +76,8 @@ reads it. The rows also show each mic's cage and monkeys.
   `read_audio`).
 - `src/app/tiles.ts`: fetches 512-px tiles a few at a time, newest first, drops ones scrolled away,
   colours them with the roseus map.
-- `src/domain`: file-name parsing, Audacity labels, the mic map CSV and proximity order, zoom maths.
-- `src/ui`: the single screen.
+- `src/domain`: file-name parsing, the catalog, Audacity labels, the mic map CSV and proximity order, zoom maths.
+- `src/ui`: the start screen (`Home`, `CalendarView`, `ListView`, `DayPanel`) and the viewer.
 
 ## Developing
 

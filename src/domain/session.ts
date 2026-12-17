@@ -46,13 +46,14 @@ export interface LabelFile {
  * One run of the detector. `per-channel`: one `_chNN.txt` per track. `combined`: one Audacity file
  * for a combined recording, each label naming its channel as ch=N. `predictions`: the detector's
  * predictions.json for a combined recording, which carries the same calls with their scores.
+ * `catalog`: a catalog session's focal and background labels, or one of the two.
  */
 export interface LabelSet {
   /** Unique within a folder; the session's sets get the folder in front (folder|key). */
   key: string;
   /** The folder the set's files are in. */
   folder?: string;
-  kind: "per-channel" | "combined" | "predictions";
+  kind: "per-channel" | "combined" | "predictions" | "catalog";
   prefix: string;
   tag: string;
   files: LabelFile[];

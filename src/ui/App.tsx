@@ -27,6 +27,8 @@ export function App() {
   const c = useCatalog(s.source);
   const [settings, setSettings] = useState<ViewerSettings>(loadSettings);
   const [menu, setMenu] = useState<"session" | "settings" | null>(null);
+  // The denoised view is for looking and listening. Every session opens on the original recording.
+  const [denoisedFor, setDenoisedFor] = useState<string | null>(null);
   const onSettings = useCallback((patch: Partial<ViewerSettings>) => setSettings((v) => ({ ...v, ...patch })), []);
   useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)), [settings]);
   useEffect(() => {
@@ -48,6 +50,18 @@ export function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [current, chooseLabelSet]);
+
+  const folder = current?.folder ?? null;
+  const canDenoise = !!current?.denoised;
+  useEffect(() => setDenoisedFor(null), [folder]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+      if (canDenoise && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && e.key.toLowerCase() === "d") setDenoisedFor((v) => (v ? null : folder));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [folder, canDenoise]);
 
   if (!s.source) return <div className="shell center muted">{s.error ?? "Starting…"}</div>;
 
@@ -111,6 +125,7 @@ export function App() {
     );
   }
 
+  const denoised = !!session.denoised && denoisedFor === session.folder;
   const set = session.labelSets.find((x) => x.key === session.labelSetKey);
   return (
     <div className="shell">
@@ -189,6 +204,11 @@ export function App() {
 
         <div className="topbar-side right">
           <UpdatePill beforeInstall={async () => undefined} />
+          {session.denoised && (
+            <button type="button" className={`toggle-btn${denoised ? " on" : ""}`} aria-pressed={denoised} title="Show and play the denoised copies (D). Short calls during bumps can be missing from them." onClick={() => setDenoisedFor(denoised ? null : session.folder)}>
+              <Icon name="denoise" size={15} /> Denoised
+            </button>
+          )}
           <button type="button" className={`toggle-btn${settings.showMap ? " on" : ""}`} aria-pressed={settings.showMap} onClick={() => onSettings({ showMap: !settings.showMap })}>
             <Icon name="map" size={15} /> Session map
           </button>
@@ -262,6 +282,7 @@ export function App() {
         key={session.folder}
         source={s.source}
         session={session}
+        denoised={denoised}
         micMap={s.micMap}
         micMapNote={s.micMapNote}
         settings={settings}

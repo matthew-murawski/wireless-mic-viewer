@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { audioPaths, formatDay, type Catalog, type CatalogSession } from "../domain/catalog";
 import { parseMicMapCsv, type MicPlace } from "../domain/micmap";
-import { combinedOrder, dateFromName, findLabelSets, parseAudacityLabels, parseChannels, parsePredictions, rankLabelSets, sessionName, type Channel, type Label, type LabelSet } from "../domain/session";
+import { combinedOrder, dateFromName, denoisedFolderName, findLabelSets, parseAudacityLabels, parseChannels, parsePredictions, rankLabelSets, sessionName, type Channel, type Label, type LabelSet } from "../domain/session";
 import { baseName, createSource, joinPath, parentPath, type Source, type WavInfo } from "../storage/source";
 
 export interface SessionChannel extends Channel {
@@ -44,6 +44,8 @@ export interface Session {
   combinedMics: string[];
   /** Set when the session was opened from the catalog. */
   catalog: { title: string; labels: Label[]; warnings: string[] } | null;
+  /** Denoised copies from a folder beside the recording (S1_denoised), by track. For looking and listening. */
+  denoised: Map<number, string> | null;
 }
 
 /** Catalog sessions are remembered by id in place of a folder. */
@@ -107,6 +109,25 @@ async function readLabels(source: Source, folder: string, set: LabelSet, s: Sess
     return true;
   });
   return { labels: placed.sort((a, b) => a.onset - b.onset), unmatched };
+}
+
+/** The denoised copy of each mic's file, where there is one of the same length (the same stretch of time). */
+async function findDenoised(source: Source, folder: string, siblings: { name: string; isDir: boolean }[], channels: SessionChannel[]): Promise<Map<number, string> | null> {
+  const name = denoisedFolderName(siblings.filter((e) => e.isDir).map((e) => e.name), baseName(folder));
+  const parent = parentPath(folder);
+  if (!name || !parent) return null;
+  const dir = joinPath(parent, name);
+  const files = new Set((await source.listDir(dir).catch(() => [])).map((e) => e.name));
+  const found = new Map<number, string>();
+  await Promise.all(
+    channels.map(async (c) => {
+      if (!c.info || c.info.channels !== 1 || !files.has(c.file)) return;
+      const path = joinPath(dir, c.file);
+      const info = await source.wavInfo(path).catch(() => null);
+      if (info && info.sampleRate === c.info.sampleRate && Math.abs(info.duration - c.info.duration) < 0.05) found.set(c.track, path);
+    })
+  );
+  return found.size ? found : null;
 }
 
 /** Finds the room whose map for `date` names the most of these mics. */
@@ -210,7 +231,8 @@ export function useSession() {
           unmatchedLabels: 0,
           combinedFile: combined?.file ?? null,
           combinedMics,
-          catalog: null
+          catalog: null,
+          denoised: null
         };
         setBusy("Reading labels…");
         // Labels: a folder chosen earlier, the recording folder, "labels" folders inside it, and
@@ -221,6 +243,7 @@ export function useSession() {
           const head = (baseName(folder).split(/[_ ]/)[0] ?? "").toLowerCase();
           const siblings = await source.listDir(parent).catch(() => []);
           for (const e of siblings) if (e.isDir && /label/i.test(e.name) && head && e.name.toLowerCase().startsWith(head) && joinPath(parent, e.name) !== folder) tries.push(joinPath(parent, e.name));
+          s.denoised = await findDenoised(source, folder, siblings, channels);
         }
         s = await loadLabelSets(s, [...new Set(tries.filter(Boolean) as string[])], saved?.labelSetKey ?? null);
         setSession(s);
@@ -292,7 +315,8 @@ export function useSession() {
           unmatchedLabels: 0,
           combinedFile: null,
           combinedMics: [],
-          catalog: { title: formatDay(c.date), labels, warnings: [...new Set([...c.labels.flatMap((l) => l.warning ?? []), ...missing])] }
+          catalog: { title: formatDay(c.date), labels, warnings: [...new Set([...c.labels.flatMap((l) => l.warning ?? []), ...missing])] },
+          denoised: null
         };
         setSession(s);
         setMicMapDate(null);

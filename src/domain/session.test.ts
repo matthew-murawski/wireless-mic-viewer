@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { combinedOrder, dateFromName, findLabelSets, parseAudacityLabels, parseChannels, parsePredictions, rankLabelSets, sessionName } from "./session";
+import { combinedOrder, dateFromName, denoisedFolderName, findLabelSets, parseAudacityLabels, parseChannels, parsePredictions, rankLabelSets, sessionName } from "./session";
 import { parseMicMapCsv, proximityOrder } from "./micmap";
 import { parentPath } from "../storage/source";
 
@@ -108,4 +108,11 @@ test("parent folders of Windows and posix paths", () => {
   assert.equal(parentPath("D:\\wav\\"), "D:\\");
   assert.equal(parentPath("/data/S1/"), "/data");
   assert.equal(parentPath("D:\\"), null);
+});
+
+test("denoised copies come from the folder beside the recording with the same first word", () => {
+  const beside = ["S1", "S1_denoised", "S1_drift_corrected", "S10_denoised", "S2"];
+  assert.equal(denoisedFolderName(beside, "S1_drift_corrected"), "S1_denoised");
+  assert.equal(denoisedFolderName(beside, "S2"), null);
+  assert.equal(denoisedFolderName(beside, "S1_denoised"), null);
 });

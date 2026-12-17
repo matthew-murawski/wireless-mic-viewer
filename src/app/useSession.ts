@@ -82,11 +82,13 @@ async function readLabels(source: Source, folder: string, set: LabelSet, s: Sess
     labels = set.kind === "predictions" ? parsePredictions(text) : parseAudacityLabels(text, 0, "c");
   }
   // Labels of a combined recording name a channel of that file (ch=N, from 1): find that mic's track.
+  // A label that names its source mic (mic=LK-2B) goes on that mic's track, whatever its ch says.
   const trackOfMic = new Map(s.channels.map((c) => [c.mic.toUpperCase(), c.track]));
   let unmatched = 0;
   const placed = labels.filter((l) => {
-    if (l.combinedChannel === undefined) return set.kind === "per-channel";
-    const mic = s.combinedMics[l.combinedChannel - 1];
+    const named = l.fields.mic?.trim();
+    if (l.combinedChannel === undefined && !named) return set.kind === "per-channel";
+    const mic = named || s.combinedMics[l.combinedChannel! - 1];
     const track = mic ? trackOfMic.get(mic.toUpperCase()) : undefined;
     if (track === undefined) {
       unmatched++;

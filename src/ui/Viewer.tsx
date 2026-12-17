@@ -46,7 +46,13 @@ const FIELD_NAMES: Record<string, string> = {
   target_ref_db: "Over ref.",
   target_reference_db: "Over ref.",
   dish_margin_db: "Dish margin",
-  trill_contour_db: "Trill contour"
+  trill_contour_db: "Trill contour",
+  mic: "Source mic",
+  source_mic: "Source mic",
+  old_type: "Detector type",
+  old_ch: "Detector ch.",
+  type_score: "Type score",
+  source_score: "Source score"
 };
 
 /** One of the detector's details on the label card, with a friendlier name where we know it. */

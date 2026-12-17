@@ -46,7 +46,24 @@ const FIELD_NAMES: Record<string, string> = {
   target_ref_db: "Over ref.",
   target_reference_db: "Over ref.",
   dish_margin_db: "Dish margin",
-  trill_contour_db: "Trill contour"
+  trill_contour_db: "Trill contour",
+  mic: "Source mic",
+  was: "Was",
+  source: "Source",
+  cage: "Cage",
+  margin_db: "Margin",
+  checked: "Checked by",
+  why: "Why uncertain",
+  monkeys: "Monkeys",
+  lines: "Lines",
+  id: "ID",
+  layer: "Label type",
+  animal: "Monkey",
+  source_mic: "Source mic",
+  old_type: "Detector type",
+  old_ch: "Detector ch.",
+  type_score: "Type score",
+  source_score: "Source score"
 };
 
 /** One of the detector's details on the label card, with a friendlier name where we know it. */
@@ -125,7 +142,9 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
   const selectedLabel = session.labels.find((l) => l.id === selected) ?? null;
 
   const isFocus = focusTrack !== null && session.channels.some((c) => c.track === focusTrack);
-  const rowH = isFocus ? MINI_ROW : settings.rowH;
+  // A catalog session has a handful of channels, so its rows share the whole height.
+  const fillH = session.catalog ? Math.floor(scroll.height / session.channels.length) - GAP : 0;
+  const rowH = isFocus ? MINI_ROW : Math.max(settings.rowH, Math.min(400, fillH));
   const focusH = Math.max(220, Math.min(560, scroll.height - ordered.length * (MINI_ROW + GAP) - 16));
   const listTop = isFocus ? focusH + 10 : 0;
 
@@ -308,7 +327,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
           <button
             key={l.id}
             type="button"
-            className={`label${on ? " on" : ""}${big ? " big" : ""}${h < 26 ? " tiny" : ""}`}
+            className={`label${on ? " on" : ""}${big ? " big" : ""}${h < 26 ? " tiny" : ""}${l.fields.source === "uncertain" ? " uncertain" : ""}`}
             style={{ left, width: w, ["--c" as string]: c }}
             aria-label={`${l.text || "label"} at ${formatTime(l.onset)}`}
             onPointerDown={(e) => e.stopPropagation()}
@@ -321,6 +340,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
         );
       });
 
+  const freqTicks = [20000, 15000, 10000, 5000].filter((f) => f < spec.fmax);
   const playheadX = playing ? (playing.t - view.t0) / spp : null;
   const sel = selectedLabel;
   const selChannel = sel ? session.channels.find((c) => c.track === sel.track) : undefined;
@@ -401,7 +421,6 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
               const ch = session.channels.find((c) => c.track === focusTrack)!;
               const i = session.channels.indexOf(ch);
               const place = placeOf(ch);
-              const freqTicks = [20000, 15000, 10000, 5000].filter((f) => f < spec.fmax);
               return (
                 <div className="focus-row" style={{ height: focusH }}>
                   <div className="focus-rail" style={{ width: RAIL }}>
@@ -457,13 +476,13 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
                       <span className="mono rail-name">{ch.mic}</span>
                       <span className="mono rail-count">{isFocal ? "focal" : dist ?? count}</span>
                     </span>
-                    {rowH >= 30 && <span className="rail-who">{place ? `${describePlace(place)} · ${place.monkeys.join(", ") || "empty"}` : ch.error ? "Can't read this file" : `Track ${ch.track}`}</span>}
+                    {rowH >= 30 && <span className="rail-who">{place ? `${describePlace(place)} · ${place.monkeys.join(", ") || "empty"}` : ch.error ? "Can't read this file" : `${session.catalog ? "Channel" : "Track"} ${ch.track}`}</span>}
                   </button>
                   {!isFocus && rowH >= 22 && (
                     <>
-                      <button type="button" className={`icon-btn tiny${isFocal ? " active" : ""}`} aria-label={`Sort mics around ${ch.mic}`} title="Sort the other mics around this one" onClick={() => setSortTrack(isFocal ? null : ch.track)}>
+                      {!session.catalog && <button type="button" className={`icon-btn tiny${isFocal ? " active" : ""}`} aria-label={`Sort mics around ${ch.mic}`} title="Sort the other mics around this one" onClick={() => setSortTrack(isFocal ? null : ch.track)}>
                         <Icon name="target" size={13} />
-                      </button>
+                      </button>}
                       <button type="button" className="icon-btn tiny" aria-label={`Focus ${ch.mic}`} title="Focus this mic" onClick={() => setFocusTrack(ch.track)}>
                         <Icon name="expand" size={13} />
                       </button>
@@ -472,6 +491,12 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
                 </div>
                 <div className="track" onPointerDown={onPanStart} onPointerMove={onPanMove} onPointerUp={() => onPanEnd(ch.track)}>
                   <ChannelCanvas cache={cache} path={ch.path} fileChannel={ch.fileChannel} width={width} height={rowH} t0={view.t0} zoom={view.zoom} duration={ch.info?.duration ?? duration} spec={spec} version={version} visible={visible && !!ch.info} />
+                  {rowH >= 140 &&
+                    freqTicks.map((f) => (
+                      <span key={f} className="freq-tick mono" style={{ top: `${(1 - f / spec.fmax) * 100}%` }}>
+                        {f / 1000} kHz
+                      </span>
+                    ))}
                   {visible && renderLabels(ch.track, rowH, rowH >= 52)}
                   {playheadX !== null && playing?.track === ch.track && <span className="playhead" style={{ left: playheadX }} />}
                 </div>
@@ -543,7 +568,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
           </span>
         ))}
         <span className="muted push small">
-          {isFocus ? "Click a row to switch mics · Esc goes back" : "Scroll to move · Alt+scroll to zoom · Shift+scroll for rows · ←/→ next label · Space plays it"}
+          {isFocus ? "Click a row to switch mics · Esc goes back" : "Scroll to move · Alt+scroll to zoom · Shift+scroll for rows · ←/→ next label · Space plays it" + (session.labelSets.length > 1 ? " · [ ] label set" : "")}
         </span>
       </footer>
     </main>

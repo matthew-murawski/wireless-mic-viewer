@@ -46,11 +46,14 @@ export interface LabelFile {
  * One run of the detector. `per-channel`: one `_chNN.txt` per track. `combined`: one Audacity file
  * for a combined recording, each label naming its channel as ch=N. `predictions`: the detector's
  * predictions.json for a combined recording, which carries the same calls with their scores.
+ * `catalog`: a catalog session's focal and background labels, or one of the two.
  */
 export interface LabelSet {
-  /** Unique within a folder. */
+  /** Unique within a folder; the session's sets get the folder in front (folder|key). */
   key: string;
-  kind: "per-channel" | "combined" | "predictions";
+  /** The folder the set's files are in. */
+  folder?: string;
+  kind: "per-channel" | "combined" | "predictions" | "catalog";
   prefix: string;
   tag: string;
   files: LabelFile[];
@@ -106,7 +109,7 @@ export function findLabelSets(fileNames: string[]): LabelSet[] {
   const combined: LabelSet[] = [];
   for (const file of fileNames) {
     if (file.toLowerCase() === "predictions.json") combined.push({ key: file, kind: "predictions", prefix: "", tag: "predictions.json", files: [{ file, prefix: "", tag: "", track: 0 }] });
-    else if (/\.txt$/i.test(file) && !LABEL_PATTERN.test(file) && /label/i.test(file)) {
+    else if (/\.txt$/i.test(file) && !LABEL_PATTERN.test(file) && !/readme|notes?\b|log\b/i.test(file)) {
       const prefix = file.replace(/\.txt$/i, "");
       combined.unshift({ key: file, kind: "combined", prefix, tag: prefix.replace(/^\d+_/, "").replace(/_labels$/i, ""), files: [{ file, prefix, tag: "", track: 0 }] });
     }
@@ -115,12 +118,12 @@ export function findLabelSets(fileNames: string[]): LabelSet[] {
 }
 
 /**
- * The label sets that belong to this session, best first: sets whose prefix starts with the
- * session name, then everything else (a folder of labels for one session often has a different prefix).
+ * Label sets, best first: sets whose prefix starts with the session name, then everything else.
+ * Nothing is dropped: a label folder often mixes the detector's files with later runs named otherwise.
  */
 export function rankLabelSets(sets: LabelSet[], session: string): LabelSet[] {
   const mine = sets.filter((s) => s.prefix.startsWith(session));
-  return mine.length ? mine : sets;
+  return [...mine, ...sets.filter((s) => !mine.includes(s))];
 }
 
 /**

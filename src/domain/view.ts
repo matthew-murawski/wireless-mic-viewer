@@ -78,11 +78,12 @@ const TYPE_COLOURS: Record<string, string> = {
   sd: "#86c26b",
   "sd peep": "#86c26b",
   egg: "#b98a5e",
-  tse: "#8fd0e3"
+  tse: "#8fd0e3",
+  rejected: "#7d838c"
 };
 export const UNTYPED_COLOUR = "#dfe3e8";
 
 export function labelColour(text: string): string {
-  const key = text.trim().toLowerCase().replace(/\?$/, "");
+  const key = text.trim().toLowerCase().replace(/\?$/, "").replace(/[- ]string$/, "").replace("trill-phee", "trillphee");
   return TYPE_COLOURS[key] ?? UNTYPED_COLOUR;
 }

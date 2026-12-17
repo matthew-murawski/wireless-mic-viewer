@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { combinedOrder, dateFromName, findLabelSets, parseAudacityLabels, parseChannels, parsePredictions, rankLabelSets, sessionName } from "./session";
 import { parseMicMapCsv, proximityOrder } from "./micmap";
+import { parentPath } from "../storage/source";
 
 test("channels come from wav names, ordered by track number", () => {
   const ch = parseChannels(["HomeCage_2026.07.13_S6_10-LK-11B.wav", "HomeCage_2026.07.13_S6_02-LK-8B.wav", "HomeCage_2026.07.13_S6_01-LK-8A.wav", "notes.txt"]);
@@ -33,7 +34,9 @@ test("label files are grouped into sets by tag and matched by track", () => {
   assert.equal(sets[0].tag, "eisafpot");
   assert.equal(sets[0].kind, "per-channel");
   assert.deepEqual(sets[0].files.map((f) => f.track).sort((a, b) => a - b), [1, 18]);
-  assert.equal(rankLabelSets(sets, "HomeCage_2026.07.13_S6").length, 2);
+  const ranked = rankLabelSets(sets, "HomeCage_2026.07.13_S6");
+  assert.equal(ranked.length, 3);
+  assert.ok(ranked.slice(0, 2).every((s) => s.prefix.startsWith("HomeCage_2026.07.13_S6")));
 });
 
 test("audacity labels parse with optional spectral lines", () => {
@@ -87,4 +90,22 @@ test("combined channel order: plain text sort, reference mic last", () => {
 test("plain LK-xx.wav names work too", () => {
   const ch = parseChannels(["LK-10A.wav", "LK-1A.wav", "LK-2B.wav"]);
   assert.deepEqual(ch.map((c) => c.mic), ["LK-1A", "LK-2B", "LK-10A"]);
+});
+
+test("every plain .txt in a label folder is a combined set; mic= and source details are kept", () => {
+  const sets = findLabelSets(["new_types.txt", "new_types_and_lines.txt", "removed.txt", "README.txt", "x_det_ch01.txt"]);
+  assert.deepEqual(sets.filter((s) => s.kind === "combined").map((s) => s.files[0].file).sort(), ["new_types.txt", "new_types_and_lines.txt", "removed.txt"]);
+  const [l] = parseAudacityLabels("1.5\t1.9\tphee ch=7 mic=LK-2B was=trill source=uncertain cage=C3\n", 0);
+  assert.equal(l.text, "phee");
+  assert.equal(l.combinedChannel, 7);
+  assert.deepEqual([l.fields.mic, l.fields.was, l.fields.source, l.fields.cage], ["LK-2B", "trill", "uncertain", "C3"]);
+  const named = findLabelSets(["WirelessTest_2026.12.16_S1_labels.txt", "3_new_types_labels.txt", "2_new_types_trial_lines_labels.txt", "1_rejected_by_typer_labels.txt", "predictions.json"]);
+  assert.equal(rankLabelSets(named, "WirelessTest_2026.12.16_S1").length, 5);
+});
+
+test("parent folders of Windows and posix paths", () => {
+  assert.equal(parentPath("D:\\wav\\wireless\\S1_drift_corrected"), "D:\\wav\\wireless");
+  assert.equal(parentPath("D:\\wav\\"), "D:\\");
+  assert.equal(parentPath("/data/S1/"), "/data");
+  assert.equal(parentPath("D:\\"), null);
 });

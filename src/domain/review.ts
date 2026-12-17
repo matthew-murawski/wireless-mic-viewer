@@ -270,16 +270,15 @@ export function redo<T>(h: History<T>): History<T> {
   return { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1) };
 }
 
-/** Call types and their keys. P and T are the perceived call annotator's; the rest follow the names. */
+/** Call types and their keys, along the keyboard's top row. Rejecting a label is deleting it (right-click). */
 export const TYPE_KEYS: { key: string; type: string }[] = [
-  { key: "p", type: "phee" },
-  { key: "t", type: "trill" },
-  { key: "h", type: "trillphee" },
-  { key: "w", type: "twitter" },
-  { key: "k", type: "tsik" },
-  { key: "s", type: "sd" },
-  { key: "c", type: "cry" },
-  { key: "o", type: "other" },
-  { key: "u", type: "unknown" },
-  { key: "x", type: "rejected" }
+  { key: "q", type: "phee" },
+  { key: "w", type: "trill" },
+  { key: "e", type: "twitter" },
+  { key: "r", type: "trillphee" },
+  { key: "t", type: "tsik" },
+  { key: "y", type: "sd-peep" },
+  { key: "u", type: "cry" },
+  { key: "i", type: "other" },
+  { key: "o", type: "unknown" }
 ];

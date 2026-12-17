@@ -9,9 +9,9 @@ import { Icon } from "./Icon";
 export type Mode = "view" | "annotate" | "edit";
 
 const MODES: { mode: Mode; name: string; key: string; icon: "eye" | "note" | "pencil"; hint: string }[] = [
-  { mode: "view", name: "View", key: "V", icon: "eye", hint: "Scroll and inspect. Click a track to place the playhead" },
-  { mode: "annotate", name: "Annotate", key: "A", icon: "note", hint: "Click a track to leave a note there · click a label to comment on it" },
-  { mode: "edit", name: "Edit", key: "E", icon: "pencil", hint: "Drag on a track to draw a label · drag a label or its edges to adjust · right-click deletes · type keys below" }
+  { mode: "view", name: "View", key: "1", icon: "eye", hint: "Scroll and inspect. Click a track to place the playhead" },
+  { mode: "annotate", name: "Annotate", key: "2", icon: "note", hint: "Click a track to leave a note there · click a label to comment on it" },
+  { mode: "edit", name: "Edit", key: "3", icon: "pencil", hint: "Drag on a track to draw a label · drag a label or its edges to adjust · right-click deletes · type keys below" }
 ];
 
 export function modeHint(mode: Mode): string {

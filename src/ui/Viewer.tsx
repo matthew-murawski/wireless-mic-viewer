@@ -496,9 +496,9 @@ export function Viewer({ source, session, denoised, micMap, micMapNote, settings
       } else if (plain && mode === "edit" && selectedEdited && TYPE_KEYS.some((x) => x.key === k)) {
         e.preventDefault();
         setType(selectedEdited.id, TYPE_KEYS.find((x) => x.key === k)!.type);
-      } else if (plain && k === "v") setMode("view");
-      else if (plain && k === "a") setMode("annotate");
-      else if (plain && k === "e") setMode("edit");
+      } else if (plain && k === "1") setMode("view");
+      else if (plain && k === "2") setMode("annotate");
+      else if (plain && k === "3") setMode("edit");
       else if (plain && k === "f" && selectedLabel) {
         setFocusTrack(selectedLabel.track);
       }

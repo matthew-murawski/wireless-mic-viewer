@@ -28,7 +28,7 @@ labels folder and label set for each session.
 
 ### Modes: View, Annotate and Edit
 
-The bar above the time axis switches modes (V, A, E), with undo and redo (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y)
+The bar above the time axis switches modes (1, 2, 3), with undo and redo (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y)
 for every note and edit.
 
 - **View**: as before. Click a track (or the time axis) to place the playhead; Space plays from it on
@@ -37,8 +37,8 @@ for every note and edit.
   on it. *Notes & changes* lists every note and takes session-wide notes. Click a bubble to change it.
 - **Edit**: works on an edited copy of the current label set; the detector's labels are never changed.
   Drag on a track to draw a label, drag a label to move it or its edges to resize it, right-click (or
-  Delete) removes it. Keys set the selected label's type: P phee and T trill (as in the perceived call
-  annotator), H trillphee, W twitter, K tsik, S sd, C cry, O other, U unknown, X rejected.
+  Delete) removes it, which is also how to reject one. Keys set the selected label's type, along the
+  top row: Q phee, W trill, E twitter, R trillphee, T tsik, Y sd-peep, U cry, I other, O unknown.
   *Automatic / Edited* in View and Annotate switches between the two to compare them.
 
 Every change to an edited copy is recorded with who made it and when (the *Changes* tab, and the label

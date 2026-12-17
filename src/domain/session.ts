@@ -117,12 +117,12 @@ export function findLabelSets(fileNames: string[]): LabelSet[] {
 }
 
 /**
- * The label sets that belong to this session, best first: sets whose prefix starts with the
- * session name, then everything else (a folder of labels for one session often has a different prefix).
+ * Label sets, best first: sets whose prefix starts with the session name, then everything else.
+ * Nothing is dropped: a label folder often mixes the detector's files with later runs named otherwise.
  */
 export function rankLabelSets(sets: LabelSet[], session: string): LabelSet[] {
   const mine = sets.filter((s) => s.prefix.startsWith(session));
-  return mine.length ? mine : sets;
+  return [...mine, ...sets.filter((s) => !mine.includes(s))];
 }
 
 /**

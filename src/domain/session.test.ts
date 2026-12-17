@@ -34,7 +34,9 @@ test("label files are grouped into sets by tag and matched by track", () => {
   assert.equal(sets[0].tag, "eisafpot");
   assert.equal(sets[0].kind, "per-channel");
   assert.deepEqual(sets[0].files.map((f) => f.track).sort((a, b) => a - b), [1, 18]);
-  assert.equal(rankLabelSets(sets, "HomeCage_2026.07.13_S6").length, 2);
+  const ranked = rankLabelSets(sets, "HomeCage_2026.07.13_S6");
+  assert.equal(ranked.length, 3);
+  assert.ok(ranked.slice(0, 2).every((s) => s.prefix.startsWith("HomeCage_2026.07.13_S6")));
 });
 
 test("audacity labels parse with optional spectral lines", () => {
@@ -97,6 +99,8 @@ test("every plain .txt in a label folder is a combined set; mic= and source deta
   assert.equal(l.text, "phee");
   assert.equal(l.combinedChannel, 7);
   assert.deepEqual([l.fields.mic, l.fields.was, l.fields.source, l.fields.cage], ["LK-2B", "trill", "uncertain", "C3"]);
+  const named = findLabelSets(["WirelessTest_2026.12.16_S1_labels.txt", "3_new_types_labels.txt", "2_new_types_trial_lines_labels.txt", "1_rejected_by_typer_labels.txt", "predictions.json"]);
+  assert.equal(rankLabelSets(named, "WirelessTest_2026.12.16_S1").length, 5);
 });
 
 test("parent folders of Windows and posix paths", () => {

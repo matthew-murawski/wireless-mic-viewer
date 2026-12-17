@@ -5,8 +5,10 @@
 import { DEMO_MICS } from "./demoMics";
 import type { Source, TileRequest } from "./source";
 
-const ROOT = "demo";
-const LABELS = "demo/labels";
+const ROOT = "demo/S1_session";
+const LABELS = "demo/S1_session/labels";
+/** A second run's labels, in a folder beside the recording, as the refined S1 labels are. */
+const NEW_LABELS = "demo/S1_new_labels";
 const MICMAP = "demo-micmap";
 const DATE = "2026-06-17";
 const PREFIX = "Demo_2026.06.17_S1";
@@ -53,6 +55,19 @@ function labelText(track: number): string {
     if (heard || falsePositive) rows.push(`${e.t.toFixed(6)}\t${(e.t + e.d).toFixed(6)}\t${falsePositive ? "unknown" : e.k}`);
   }
   return rows.join("\n") + "\n";
+}
+
+/** One combined file for the second run: each call once, on its source mic, by name (mic=). */
+function newTypesText(): string {
+  const r = rng(99);
+  return EVENTS.filter((e) => e.k !== "noise")
+    .map((e) => {
+      const uncertain = r() < 0.2;
+      const mic = DEMO_MICS[uncertain ? (e.src + 1) % DEMO_MICS.length : e.src];
+      const was = r() < 0.25 ? "trill" : e.k;
+      return `${(e.t - 0.02).toFixed(6)}\t${(e.t + e.d + 0.03).toFixed(6)}\t${e.k} mic=${mic.name} was=${was} source=${uncertain ? "uncertain" : "confident"} cage=${mic.cage.replace("Cage ", "C")} margin_db=${(3 + 9 * r()).toFixed(1)}`;
+    })
+    .join("\n") + "\n";
 }
 
 function micMapCsv(): string {
@@ -125,6 +140,8 @@ export const demoSource: Source = {
   kind: "demo",
   async listDir(path) {
     if (path === ROOT) return [...DEMO_MICS.map((_, i) => ({ name: wavName(i), isDir: false })), { name: "labels", isDir: true }];
+    if (path === "demo") return [{ name: "S1_session", isDir: true }, { name: "S1_new_labels", isDir: true }];
+    if (path === NEW_LABELS) return [{ name: "new_types.txt", isDir: false }];
     if (path === LABELS) return DEMO_MICS.map((_, i) => ({ name: `${PREFIX}_wireless_labels_demo_ch${String(i + 1).padStart(2, "0")}.txt`, isDir: false }));
     if (path === MICMAP) return [{ name: "4055", isDir: true }];
     if (path === `${MICMAP}/4055`) return [{ name: DATE, isDir: true }];
@@ -135,6 +152,7 @@ export const demoSource: Source = {
     const m = /_ch(\d+)\.txt$/.exec(path);
     if (m) return labelText(Number(m[1]));
     if (path.endsWith("mic_map.csv")) return micMapCsv();
+    if (path === `${NEW_LABELS}/new_types.txt`) return newTypesText();
     return null;
   },
   async pickFolder(title) {

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { parseMicMapCsv, type MicPlace } from "../domain/micmap";
 import { combinedOrder, dateFromName, findLabelSets, parseAudacityLabels, parseChannels, parsePredictions, rankLabelSets, sessionName, type Channel, type Label, type LabelSet } from "../domain/session";
-import { baseName, createSource, joinPath, type Source, type WavInfo } from "../storage/source";
+import { baseName, createSource, joinPath, parentPath, type Source, type WavInfo } from "../storage/source";
 
 export interface SessionChannel extends Channel {
   path: string;
@@ -28,7 +28,10 @@ export interface Session {
   channels: SessionChannel[];
   duration: number;
   sampleRate: number;
+  /** A label folder the user chose; it is searched first. */
   labelFolder: string | null;
+  /** Every folder the label sets come from. */
+  labelFolders: string[];
   labelSets: LabelSet[];
   labelSetKey: string | null;
   labels: Label[];
@@ -133,15 +136,20 @@ export function useSession() {
     createSource().then(setSource).catch((e) => setError(String(e)));
   }, []);
 
-  const loadLabelSet = useCallback(
-    async (s: Session, folder: string, key: string | null): Promise<Session> => {
+  /** Gathers the label sets of all these folders, and reads the one named `key` (else the first). */
+  const loadLabelSets = useCallback(
+    async (s: Session, folders: string[], key: string | null): Promise<Session> => {
       if (!source) return s;
-      const names = (await source.listDir(folder)).filter((e) => !e.isDir).map((e) => e.name);
-      const sets = rankLabelSets(findLabelSets(names), s.name);
-      const set = sets.find((x) => x.key === key) ?? sets[0];
-      if (!set) return { ...s, labelFolder: folder, labelSets: [], labelSetKey: null, labels: [], unmatchedLabels: 0 };
-      const { labels, unmatched } = await readLabels(source, folder, set, s);
-      return { ...s, labelFolder: folder, labelSets: sets, labelSetKey: set.key, labels, unmatchedLabels: unmatched };
+      const sets: LabelSet[] = [];
+      for (const folder of folders) {
+        const names = (await source.listDir(folder).catch(() => [])).filter((e) => !e.isDir).map((e) => e.name);
+        for (const set of rankLabelSets(findLabelSets(names), s.name)) sets.push({ ...set, key: `${folder}|${set.key}`, folder });
+      }
+      const set = sets.find((x) => x.key === key) ?? sets.find((x) => key && x.key.endsWith(`|${key}`)) ?? sets[0];
+      const used = [...new Set(sets.map((x) => x.folder!))];
+      if (!set) return { ...s, labelFolders: used, labelSets: [], labelSetKey: null, labels: [], unmatchedLabels: 0 };
+      const { labels, unmatched } = await readLabels(source, set.folder!, set, s);
+      return { ...s, labelFolders: used, labelSets: sets, labelSetKey: set.key, labels, unmatchedLabels: unmatched };
     },
     [source]
   );
@@ -188,7 +196,8 @@ export function useSession() {
           channels,
           duration: Math.max(0, ...channels.map((c) => c.info?.duration ?? 0)),
           sampleRate: channels.find((c) => c.info)?.info?.sampleRate ?? 48000,
-          labelFolder: null,
+          labelFolder: saved?.labelFolder ?? null,
+          labelFolders: [],
           labelSets: [],
           labelSetKey: null,
           labels: [],
@@ -197,15 +206,16 @@ export function useSession() {
           combinedMics
         };
         setBusy("Reading labels…");
-        // Labels: the folder used last time, else the recording folder, else a "labels" folder inside it.
-        const tries = [saved?.labelFolder, folder, ...entries.filter((e) => e.isDir && /label/i.test(e.name)).map((e) => joinPath(folder, e.name))].filter(Boolean) as string[];
-        for (const t of tries) {
-          const next = await loadLabelSet(s, t, saved?.labelSetKey ?? null);
-          if (next.labelSets.length) {
-            s = next;
-            break;
-          }
+        // Labels: a folder chosen earlier, the recording folder, "labels" folders inside it, and
+        // "labels" folders beside it for the same recording (S1_new_labels next to S1_drift_corrected).
+        const tries = [saved?.labelFolder, folder, ...entries.filter((e) => e.isDir && /label/i.test(e.name)).map((e) => joinPath(folder, e.name))];
+        const parent = parentPath(folder);
+        if (parent) {
+          const head = (baseName(folder).split(/[_ ]/)[0] ?? "").toLowerCase();
+          const siblings = await source.listDir(parent).catch(() => []);
+          for (const e of siblings) if (e.isDir && /label/i.test(e.name) && head && e.name.toLowerCase().startsWith(head) && joinPath(parent, e.name) !== folder) tries.push(joinPath(parent, e.name));
         }
+        s = await loadLabelSets(s, [...new Set(tries.filter(Boolean) as string[])], saved?.labelSetKey ?? null);
         setSession(s);
         setMicMapDate(s.date);
         remember(s);
@@ -216,7 +226,7 @@ export function useSession() {
         setBusy(null);
       }
     },
-    [source, loadLabelSet]
+    [source, loadLabelSets]
   );
 
   const pickAndOpen = useCallback(async () => {
@@ -231,23 +241,23 @@ export function useSession() {
     if (!folder) return;
     setBusy("Reading labels…");
     try {
-      const next = await loadLabelSet(session, folder, null);
-      if (!next.labelSets.length) setError(`No label files (…_chNN.txt) in ${folder}`);
+      const next = await loadLabelSets({ ...session, labelFolder: folder }, [folder, ...session.labelFolders.filter((f) => f !== folder)], null);
+      if (!next.labelSets.some((x) => x.folder === folder)) setError(`No label files in ${folder}`);
       setSession(next);
       remember(next);
     } finally {
       setBusy(null);
     }
-  }, [source, session, loadLabelSet]);
+  }, [source, session, loadLabelSets]);
 
   const chooseLabelSet = useCallback(
     async (key: string) => {
-      if (!session?.labelFolder) return;
-      const next = await loadLabelSet(session, session.labelFolder, key);
+      if (!session?.labelFolders.length) return;
+      const next = await loadLabelSets(session, session.labelFolders, key);
       setSession(next);
       remember(next);
     },
-    [session, loadLabelSet]
+    [session, loadLabelSets]
   );
 
   /** Changes which mic is in each channel of the combined recording, and re-places its labels. */
@@ -257,11 +267,11 @@ export function useSession() {
       const fromCombined = !!session.combinedFile && session.channels.every((c) => c.file === session.combinedFile);
       const channels = fromCombined ? session.channels.map((c) => ({ ...c, mic: mics[c.fileChannel] ?? c.mic })) : session.channels;
       let next: Session = { ...session, channels, combinedMics: mics };
-      if (session.labelFolder) next = await loadLabelSet(next, session.labelFolder, session.labelSetKey);
+      if (session.labelFolders.length) next = await loadLabelSets(next, session.labelFolders, session.labelSetKey);
       setSession(next);
       remember(next);
     },
-    [session, loadLabelSet]
+    [session, loadLabelSets]
   );
 
   // The mic map for the session's date, whenever the folder, date or session changes.

@@ -48,6 +48,11 @@ const FIELD_NAMES: Record<string, string> = {
   dish_margin_db: "Dish margin",
   trill_contour_db: "Trill contour",
   mic: "Source mic",
+  was: "Was",
+  source: "Source",
+  cage: "Cage",
+  margin_db: "Margin",
+  checked: "Checked by",
   source_mic: "Source mic",
   old_type: "Detector type",
   old_ch: "Detector ch.",
@@ -314,7 +319,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
           <button
             key={l.id}
             type="button"
-            className={`label${on ? " on" : ""}${big ? " big" : ""}${h < 26 ? " tiny" : ""}`}
+            className={`label${on ? " on" : ""}${big ? " big" : ""}${h < 26 ? " tiny" : ""}${l.fields.source === "uncertain" ? " uncertain" : ""}`}
             style={{ left, width: w, ["--c" as string]: c }}
             aria-label={`${l.text || "label"} at ${formatTime(l.onset)}`}
             onPointerDown={(e) => e.stopPropagation()}
@@ -549,7 +554,7 @@ export function Viewer({ source, session, micMap, micMapNote, settings, onSettin
           </span>
         ))}
         <span className="muted push small">
-          {isFocus ? "Click a row to switch mics · Esc goes back" : "Scroll to move · Alt+scroll to zoom · Shift+scroll for rows · ←/→ next label · Space plays it"}
+          {isFocus ? "Click a row to switch mics · Esc goes back" : "Scroll to move · Alt+scroll to zoom · Shift+scroll for rows · ←/→ next label · Space plays it" + (session.labelSets.length > 1 ? " · [ ] label set" : "")}
         </span>
       </footer>
     </main>

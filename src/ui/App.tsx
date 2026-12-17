@@ -31,6 +31,19 @@ export function App() {
     window.addEventListener("mousedown", close);
     return () => window.removeEventListener("mousedown", close);
   }, [menu]);
+  // [ and ] step through the label sets, to compare runs of the detector on the same calls.
+  const { session: current, chooseLabelSet } = s;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+      if ((e.key !== "[" && e.key !== "]") || !current || current.labelSets.length < 2) return;
+      const i = current.labelSets.findIndex((x) => x.key === current.labelSetKey);
+      const n = current.labelSets.length;
+      void chooseLabelSet(current.labelSets[(i + (e.key === "]" ? 1 : -1) + n) % n].key);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [current, chooseLabelSet]);
 
   if (!s.source) return <div className="shell center muted">{s.error ?? "Starting…"}</div>;
 
@@ -104,9 +117,10 @@ export function App() {
           {session.labelSets.length > 1 ? (
             <label className="select-pill">
               <Icon name="tag" size={14} />
-              <select value={session.labelSetKey ?? ""} onChange={(e) => s.chooseLabelSet(e.target.value)} aria-label="Label set">
+              <select value={session.labelSetKey ?? ""} title="Label set ( [ and ] switch sets )" onChange={(e) => s.chooseLabelSet(e.target.value)} aria-label="Label set">
                 {session.labelSets.map((x) => (
                   <option key={x.key} value={x.key}>
+                    {session.labelFolders.length > 1 && x.folder ? `${baseName(x.folder)} / ` : ""}
                     {x.kind === "per-channel" ? `${x.tag} (${x.files.length} files)` : x.files[0].file}
                   </option>
                 ))}

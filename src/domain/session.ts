@@ -48,8 +48,10 @@ export interface LabelFile {
  * predictions.json for a combined recording, which carries the same calls with their scores.
  */
 export interface LabelSet {
-  /** Unique within a folder. */
+  /** Unique within a folder; the session's sets get the folder in front (folder|key). */
   key: string;
+  /** The folder the set's files are in. */
+  folder?: string;
   kind: "per-channel" | "combined" | "predictions";
   prefix: string;
   tag: string;
@@ -106,7 +108,7 @@ export function findLabelSets(fileNames: string[]): LabelSet[] {
   const combined: LabelSet[] = [];
   for (const file of fileNames) {
     if (file.toLowerCase() === "predictions.json") combined.push({ key: file, kind: "predictions", prefix: "", tag: "predictions.json", files: [{ file, prefix: "", tag: "", track: 0 }] });
-    else if (/\.txt$/i.test(file) && !LABEL_PATTERN.test(file) && /label/i.test(file)) {
+    else if (/\.txt$/i.test(file) && !LABEL_PATTERN.test(file) && !/readme|notes?\b|log\b/i.test(file)) {
       const prefix = file.replace(/\.txt$/i, "");
       combined.unshift({ key: file, kind: "combined", prefix, tag: prefix.replace(/^\d+_/, "").replace(/_labels$/i, ""), files: [{ file, prefix, tag: "", track: 0 }] });
     }

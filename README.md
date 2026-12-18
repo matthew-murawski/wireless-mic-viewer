@@ -85,6 +85,16 @@ the name, folders beside it with "label" in the name and the same first word (`S
 `S1_drift_corrected`), and any folder chosen with *Choose label folder*. One menu in the top bar lists
 the sets from all of them. `[` and `]` step through the sets, to compare runs on the same calls.
 
+### Algorithms and provenance
+
+Two spreadsheets in the catalog's `provenance` folder say which labeling algorithm made which labels:
+`algorithms.csv` (one row per algorithm version: method, training data, settings, evaluation, the
+version it was built from) and `label_sets.csv` (one row per run on one recording, with when it ran and
+whether a person checked it). The **Algorithms** button on the start screen (or *Algorithms…* in the
+session menu) shows them; with a session open, the top bar names the algorithm behind the labels on
+screen. The viewer only reads them. `docs/provenance.md` describes every column, and the `provenance`
+folder here has blank copies to start from.
+
 ### Denoised copies
 
 When a folder beside the recording has "denoised" in its name and the same first word (`S1_denoised` next
@@ -111,7 +121,8 @@ reads it. The rows also show each mic's cage and monkeys.
 - `src/app/tiles.ts`: fetches 512-px tiles a few at a time, newest first, drops ones scrolled away,
   colours them with the roseus map.
 - `src/domain`: file-name parsing, the catalog, Audacity labels, the mic map CSV and proximity order, zoom maths,
-  and reviews (`review.ts`: notes, edited label copies, their history, undo and redo).
+  reviews (`review.ts`: notes, edited label copies, their history, undo and redo) and the provenance sheets
+  (`provenance.ts`).
 - `src/ui`: the start screen (`Home`, `CalendarView`, `ListView`, `DayPanel`) and the viewer.
 
 ## Developing

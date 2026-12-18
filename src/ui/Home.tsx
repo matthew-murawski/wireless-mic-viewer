@@ -35,10 +35,11 @@ interface Props {
   onOpen: (s: CatalogSession) => void;
   onOpenFolder: () => void;
   onChooseCatalog: () => void;
+  onAlgorithms: () => void;
 }
 
 /** The start screen: every catalogued recording, as a calendar or a list. It remembers its place. */
-export function Home({ catalog, busy, recent, onOpen, onOpenFolder, onChooseCatalog }: Props) {
+export function Home({ catalog, busy, recent, onOpen, onOpenFolder, onChooseCatalog, onAlgorithms }: Props) {
   const [home, setHome] = useState<HomeState>(loadHome);
   const [menu, setMenu] = useState(false);
   useEffect(() => localStorage.setItem(HOME_KEY, JSON.stringify(home)), [home]);
@@ -90,6 +91,9 @@ export function Home({ catalog, busy, recent, onOpen, onOpenFolder, onChooseCata
         </div>
         <div className="topbar-side right">
           <UpdatePill beforeInstall={async () => undefined} />
+          <button type="button" className="toggle-btn" title="Every labeling algorithm and the labels it made" onClick={onAlgorithms}>
+            <Icon name="layers" size={15} /> Algorithms
+          </button>
           <div className="popover-anchor">
             <button type="button" className="toggle-btn" onClick={() => setMenu(!menu)}>
               Open other

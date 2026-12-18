@@ -12,6 +12,8 @@ const NEW_LABELS = "demo/S1_new_labels";
 /** Denoised copies, in a folder beside the recording. */
 const DENOISED = "demo/S1_denoised";
 const MICMAP = "demo-micmap";
+/** Made-up provenance sheets, so the Algorithms page has something to show. */
+const PROVENANCE = "demo/provenance";
 const DATE = "2026-06-17";
 const PREFIX = "Demo_2026.06.17_S1";
 const SR = 96000;
@@ -147,6 +149,20 @@ function written(): Record<string, string> {
   }
 }
 
+const DEMO_ALGORITHMS = `algorithm_id,name,version,parent_id,status,created_date,author,code_ref,model_file,model_checksum,description,method_summary,training_data,key_settings,changes_from_parent,eval_summary,notes
+hopkins-legacy,Hopkins legacy labeler,unknown,,legacy,unknown,Hopkins lab,unknown,unknown,unknown,The labeling algorithm used at Hopkins for focal labels,unknown,unknown,unknown,,unknown,"Human-checked at Hopkins, not checked at Pitt."
+demo-detector-v1,Demo call detector,1.0,,retired,2026-05-02,demo,a1b2c3d,models/demo_v1.pt,sha256:0f3a…,Made-up detector for the demo session,Spectrogram CNN on 0.5 s windows,Made-up sessions A–C (about 3000 calls),threshold=0.6; band 5–12 kHz,,precision 0.78 / recall 0.70 on made-up session D,"Demo data, not a real algorithm."
+demo-detector-v2,Demo call detector,2.0,demo-detector-v1,current,2026-06-20,demo,e4f5a6b,models/demo_v2.pt,sha256:9c1d…,"Second version, which names each call's source mic",Same CNN plus a loudness comparison across mics to pick the source mic,Version 1's data plus made-up sessions E–F,threshold=0.55; band 5–14 kHz; min length 50 ms,"Retrained with more data; adds mic= and source= to each label",precision 0.84 / recall 0.77 on made-up session D,"Demo data, not a real algorithm."
+`;
+
+const DEMO_LABEL_SETS = `label_set_id,run_id,algorithm_id,subject,session,label_kind,source_audio,label_file,generated_at,generated_by,run_settings,human_review,reviewed_by,review_date,derived_from,notes
+demo-v1-S1,demo-run-2026-06-17,demo-detector-v1,Demo,S1,background,demo/S1_session,demo/S1_session/labels,2026-06-17T14:05:00,demo,threshold=0.6,partial,demo,2026-06-18,,
+demo-v1-S2,demo-run-2026-06-17,demo-detector-v1,Demo,S2,background,demo/S2_session,demo/S2_session/labels,2026-06-17T14:21:00,demo,threshold=0.6,none,,,,
+demo-v1-S3,demo-run-2026-06-17,demo-detector-v1,Demo,S3,background,demo/S3_session,demo/S3_session/labels,2026-06-17T14:40:00,demo,threshold=0.6,none,,,,
+demo-v2-S1,demo-run-2026-06-21,demo-detector-v2,Demo,S1,background,demo/S1_session,demo/S1_new_labels/new_types.txt,2026-06-21T09:12:00,demo,threshold=0.55,none,,,,
+demo-v2-S2,demo-run-2026-06-21,demo-detector-v2,Demo,S2,background,demo/S2_session,demo/S2_new_labels/new_types.txt,2026-06-21T09:30:00,demo,threshold=0.55,full,demo,2026-06-22,,
+`;
+
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const demoSource: Source = {
@@ -169,6 +185,8 @@ export const demoSource: Source = {
     if (m) return labelText(Number(m[1]));
     if (path.endsWith("mic_map.csv")) return micMapCsv();
     if (path === `${NEW_LABELS}/new_types.txt`) return newTypesText();
+    if (path === `${PROVENANCE}/algorithms.csv`) return DEMO_ALGORITHMS;
+    if (path === `${PROVENANCE}/label_sets.csv`) return DEMO_LABEL_SETS;
     return null;
   },
   async writeText(path, contents) {
@@ -178,7 +196,7 @@ export const demoSource: Source = {
     return "demo";
   },
   async pickFolder(title) {
-    return /mic map/i.test(title) ? MICMAP : ROOT;
+    return /mic map/i.test(title) ? MICMAP : /provenance/i.test(title) ? PROVENANCE : ROOT;
   },
   async wavInfo() {
     return { sampleRate: SR, channels: 1, bitsPerSample: 16, frames: SR * DURATION, duration: DURATION };

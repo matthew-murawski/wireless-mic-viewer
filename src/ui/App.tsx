@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useCatalog } from "../app/useCatalog";
+import { useProvenance } from "../app/useProvenance";
 import { CATALOG_PREFIX, useSession, type Remembered } from "../app/useSession";
 import { formatDay } from "../domain/catalog";
-import { combinedOrder } from "../domain/session";
+import { labelSetsFor, versionLabel, type Provenance } from "../domain/provenance";
+import { combinedOrder, type LabelSet } from "../domain/session";
 import { formatTime } from "../domain/view";
-import { baseName } from "../storage/source";
+import { baseName, joinPath } from "../storage/source";
+import { AlgorithmsPage } from "./AlgorithmsPage";
 import { Home } from "./Home";
 import { Icon } from "./Icon";
 import { UpdatePill } from "./Updater";
@@ -25,6 +28,10 @@ function loadSettings(): ViewerSettings {
 export function App() {
   const s = useSession();
   const c = useCatalog(s.source);
+  const prov = useProvenance(s.source, c.catalog?.folder ?? null);
+  // The Algorithms page, when open: the algorithm to show and the label sets to mark.
+  const [algorithms, setAlgorithms] = useState<{ start: string | null; highlight: string[] } | null>(null);
+  const closeAlgorithms = useCallback(() => setAlgorithms(null), []);
   const [settings, setSettings] = useState<ViewerSettings>(loadSettings);
   const [menu, setMenu] = useState<"session" | "settings" | null>(null);
   // The denoised view is for looking and listening. Every session opens on the original recording.
@@ -65,6 +72,26 @@ export function App() {
 
   if (!s.source) return <div className="shell center muted">{s.error ?? "Starting…"}</div>;
 
+  // Over everything else, so an open session keeps its place underneath.
+  const algorithmsPage = algorithms && (
+    <div className="page-over">
+      <AlgorithmsPage
+        provenance={prov.provenance}
+        folder={prov.folder}
+        isDefault={prov.isDefault}
+        loading={prov.loading}
+        error={prov.error}
+        start={algorithms.start}
+        highlight={algorithms.highlight}
+        onReload={() => void prov.reload()}
+        onChooseFolder={() => void prov.chooseFolder()}
+        onUseDefault={prov.useDefault}
+        onClose={closeAlgorithms}
+      />
+    </div>
+  );
+  const openAlgorithms = () => (setMenu(null), void prov.reload(), setAlgorithms({ start: null, highlight: [] }));
+
   // Recent sessions open from the catalog or from their folder; ones the catalog no longer has are left out.
   const inCatalog = (r: Remembered) => (r.folder.startsWith(CATALOG_PREFIX) ? c.catalog?.byId.get(r.folder.slice(CATALOG_PREFIX.length)) : undefined);
   const recent = s.recent
@@ -85,7 +112,8 @@ export function App() {
     const problem = s.error ?? c.error;
     return (
       <>
-        <Home catalog={c.catalog} busy={s.busy} recent={recent} onOpen={(x) => void s.openCatalogSession(c.catalog!, x)} onOpenFolder={s.pickAndOpen} onChooseCatalog={c.chooseFolder} />
+        <Home catalog={c.catalog} busy={s.busy} recent={recent} onOpen={(x) => void s.openCatalogSession(c.catalog!, x)} onOpenFolder={s.pickAndOpen} onChooseCatalog={c.chooseFolder} onAlgorithms={openAlgorithms} />
+        {algorithmsPage}
         {problem && (
           <div className="toast" onClick={() => (s.setError(null), c.setError(null))}>
             {problem}
@@ -108,6 +136,9 @@ export function App() {
           <button type="button" className="link-btn" onClick={c.chooseFolder}>
             Choose catalog folder…
           </button>
+          <button type="button" className="link-btn" onClick={openAlgorithms}>
+            Algorithms…
+          </button>
           {recent.length > 0 && (
             <div className="recent">
               <div className="popover-title">Recent sessions</div>
@@ -121,12 +152,14 @@ export function App() {
           )}
           {s.source.kind === "demo" && <p className="muted small">Running in a browser: this opens a made-up demo session.</p>}
         </div>
+        {algorithmsPage}
       </div>
     );
   }
 
   const denoised = !!session.denoised && denoisedFor === session.folder;
   const set = session.labelSets.find((x) => x.key === session.labelSetKey);
+  const madeBy = prov.provenance && set ? provenanceOf(prov.provenance, session.catalog ? session.folder.slice(CATALOG_PREFIX.length) : null, set) : null;
   return (
     <div className="shell">
       <header className="topbar">
@@ -151,6 +184,9 @@ export function App() {
                     Choose labels folder…
                   </button>
                 )}
+                <button type="button" className="menu-item" onClick={openAlgorithms}>
+                  Algorithms…
+                </button>
                 {recent.filter((r) => r.key !== session.folder).length > 0 && <div className="sep" />}
                 {recent
                   .filter((r) => r.key !== session.folder)
@@ -192,6 +228,26 @@ export function App() {
               {set ? `${set.kind === "per-channel" ? set.tag : "Labels"} · ${session.labels.length}` : "Add labels…"}
             </button>
           )}
+          {madeBy &&
+            (madeBy.rows.length ? (
+              madeBy.algorithms.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  className="made-by"
+                  title={`These labels were made by ${a.id}${a.generated ? `, ${a.generated}` : ""}. Click for the algorithm's details.`}
+                  onClick={() => setAlgorithms({ start: a.id, highlight: madeBy.rows.map((r) => r.label_set_id) })}
+                >
+                  <Icon name="layers" size={14} />
+                  {a.label}
+                </button>
+              ))
+            ) : (
+              <button type="button" className="made-by unknown" title="label_sets.csv has no row for these labels" onClick={() => setAlgorithms({ start: null, highlight: [] })}>
+                <Icon name="layers" size={14} />
+                No provenance record
+              </button>
+            ))}
           {!session.catalog && (
             <label className="slider-pill">
               <Icon name="rows" size={15} />
@@ -289,8 +345,30 @@ export function App() {
         onSettings={onSettings}
         onChooseMicMapFolder={s.chooseMicMapFolder}
       />
+      {algorithmsPage}
     </div>
   );
+}
+
+/** The label_sets.csv rows for the labels on screen, and the algorithms that made them. */
+function provenanceOf(p: Provenance, catalogId: string | null, set: LabelSet) {
+  const rows = labelSetsFor(p, {
+    catalogId,
+    kind: catalogId ? set.key : null,
+    folder: set.folder ?? null,
+    files: set.folder ? set.files.map((f) => joinPath(set.folder!, f.file)) : []
+  });
+  const ids = [...new Set(rows.map((r) => r.algorithm_id))];
+  const algorithms = ids.map((id) => {
+    const a = p.byId.get(id);
+    const times = rows.filter((r) => r.algorithm_id === id && r.generated_at).map((r) => r.generated_at).sort();
+    return {
+      id,
+      label: a ? `${a.name || id} ${versionLabel(a.version)}`.trim() : `${id} (not in algorithms.csv)`,
+      generated: times.length ? `generated ${times[times.length - 1].replace("T", " ")}` : ""
+    };
+  });
+  return { rows, algorithms };
 }
 
 /**
